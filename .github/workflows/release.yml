@@ -6,6 +6,7 @@ on:
   push:
     tags:
       - '*'          # 任意 tag 都触发；只想发 v* 版本可以改成 'v*'
+  workflow_dispatch: {}   # 手动触发只做构建验证，不会发 Release（见 publish 的 if）
 
 permissions:
   contents: write
@@ -65,14 +66,35 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
+      # 默认会去装已从 SDK 仓库下线的 `tools` 包，导致 "Failed to find package 'tools'"，
+      # 所以只让它装 platform-tools，其余由下面一步显式安装。
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Show toolchain versions
+        run: |
+          java -version
+          sdkmanager --version
+          echo "SDK root: ${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          ls "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk" 2>/dev/null || echo "no ndk dir yet"
 
       - name: Install Android SDK / NDK
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;${NDK_VERSION}"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" > /dev/null
           yes | sdkmanager --licenses > /dev/null || true
+          # 优先用 runner 自带的 NDK（省时间），没有才装固定版本
+          NDK_DIR="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$NDK_DIR" ]; then
+            sdkmanager --install "ndk;${NDK_VERSION}" > /dev/null
+            NDK_DIR="$SDK/ndk/${NDK_VERSION}"
+          fi
+          echo "NDK: $NDK_DIR"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
       - uses: pnpm/action-setup@v4
         with:
@@ -113,17 +135,11 @@ jobs:
 
       - name: Build signed release APKs
         if: env.HAS_ANDROID_KEYSTORE == 'true'
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
-          export NDK_HOME="$ANDROID_NDK_HOME"
-          pnpm tauri android build --apk --split-per-abi --target aarch64 armv7
+        run: pnpm tauri android build --apk --split-per-abi --target aarch64 armv7
 
       - name: Build debug APKs (no signing secrets configured)
         if: env.HAS_ANDROID_KEYSTORE != 'true'
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
-          export NDK_HOME="$ANDROID_NDK_HOME"
-          pnpm tauri android build --debug --apk --split-per-abi --target aarch64 armv7
+        run: pnpm tauri android build --debug --apk --split-per-abi --target aarch64 armv7
 
       - uses: actions/upload-artifact@v4
         with:
@@ -135,6 +151,8 @@ jobs:
   publish:
     name: Publish release
     needs: [windows, android]
+    # 手动触发（分支）时只构建验证，不发版
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
