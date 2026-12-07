@@ -231,6 +231,9 @@ pub fn run() {
                                 .title("MODO")
                                 .inner_size(1180.0, 760.0)
                                 .min_inner_size(720.0, 520.0)
+                                // 窗口由代码创建（配置里 create:false），所以 tauri.windows.conf.json
+                                // 的 center: true 不会生效，这里必须显式居中。
+                                .center()
                                 .resizable(true)
                                 .decorations(false)
                                 .transparent(true)
