@@ -1,6 +1,7 @@
 name: Release
 
-# 打 tag 即自动构建并发布：Release 说明取本次 tag 所指提交的提交信息
+# 推 tag 即自动构建 Windows 安装包 + Android APK，并发布到 Release
+# Release 说明取本次 tag 所指提交的提交信息
 on:
   push:
     tags:
@@ -14,35 +15,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ---------------------------------------------------------------- Windows 端
   windows:
-    name: Build & publish (Windows)
+    name: Build (Windows)
     runs-on: windows-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0        # 取完整历史：需要提交信息和上一个 tag
+      - uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 12
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
 
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Rust build
-        uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
 
@@ -50,31 +43,137 @@ jobs:
         # tauri.conf.json 里的 beforeBuildCommand 会自动跑 `pnpm build`
         run: pnpm tauri build
 
-      - name: Compose release notes from the tagged commit
-        id: notes
-        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bundle
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/modo.exe
+
+  # ---------------------------------------------------------------- 手机端 APK
+  android:
+    name: Build (Android APK)
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 27.0.12077973
+      # secrets 不能直接写进 if:，先在这里算成布尔值
+      HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK / NDK
         run: |
-          $subject = (git log -1 --pretty=%s).Trim()
-          $body    = (git log -1 --pretty=%b).Trim()
-          $tag     = "${{ github.ref_name }}"
-          $repo    = "${{ github.repository }}"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;${NDK_VERSION}"
+          yes | sdkmanager --licenses > /dev/null || true
 
-          $text = "## $subject"
-          if ($body) { $text += "`n`n$body" }
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
 
-          # 上一个 tag，用来生成 compare 链接
-          $prev = $null
-          try { $prev = (git describe --tags --abbrev=0 "$tag^" 2>$null | Out-String).Trim() } catch { }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
 
-          $text += "`n`n---`n"
-          $text += "**Commit**: $((git rev-parse --short HEAD).Trim())"
-          if ($prev) {
-            $text += "  ·  **Changes since $prev**: https://github.com/$repo/compare/$prev...$tag"
-          }
+      - run: pnpm install --frozen-lockfile
 
-          $text | Out-File -FilePath release-notes.md -Encoding utf8
-          Write-Host "----- release notes -----"
-          Get-Content release-notes.md
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: android
+
+      # 有签名密钥就用 release 签名；没有就退回 debug 包（debug 包自带调试签名，可直接安装）
+      - name: Configure release signing (optional)
+        if: env.HAS_ANDROID_KEYSTORE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > src-tauri/gen/android/app/modo-release.keystore
+          cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=modo-release.keystore
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Build signed release APKs
+        if: env.HAS_ANDROID_KEYSTORE == 'true'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
+          export NDK_HOME="$ANDROID_NDK_HOME"
+          pnpm tauri android build --apk --split-per-abi --target aarch64 armv7
+
+      - name: Build debug APKs (no signing secrets configured)
+        if: env.HAS_ANDROID_KEYSTORE != 'true'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
+          export NDK_HOME="$ANDROID_NDK_HOME"
+          pnpm tauri android build --debug --apk --split-per-abi --target aarch64 armv7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          if-no-files-found: error
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  # ---------------------------------------------------------------- 汇总发布
+  publish:
+    name: Publish release
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # 需要提交信息和上一个 tag
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*'
+          merge-multiple: true
+          path: release-files
+
+      - name: Compose release notes from the tagged commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          subject="$(git log -1 --pretty=%s)"
+          body="$(git log -1 --pretty=%b)"
+          short="$(git rev-parse --short HEAD)"
+          prev="$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || true)"
+
+          {
+            echo "## ${subject}"
+            if [ -n "${body}" ]; then
+              echo
+              echo "${body}"
+            fi
+            echo
+            echo "---"
+            echo
+            printf '**Commit**: %s' "${short}"
+            if [ -n "${prev}" ]; then
+              printf '  ·  **Changes since %s**: %s/compare/%s...%s' \
+                "${prev}" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" "${prev}" "${tag}"
+            fi
+            echo
+          } > release-notes.md
+          cat release-notes.md
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -84,6 +183,4 @@ jobs:
           fail_on_unmatched_files: true
           # 带 -beta / -rc 之类后缀的 tag 自动标成预发布
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/modo.exe
+          files: release-files/*
