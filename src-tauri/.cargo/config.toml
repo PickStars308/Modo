@@ -1,0 +1,11 @@
+﻿# 注意：本机存在两个 cargo 缓存目录
+#   C:\Users\ChenXi\.cargo   ← 你自己终端/VS Code 用的（默认）
+#   E:\CargoHome             ← 部分构建脚本里通过环境变量指定的
+# 两者内容不同，所以不要强制 offline，否则 cargo 会因为另一份缓存缺 crate
+# 而直接报 "failed to download ... --offline"。
+# 需要完全离线时，显式加：cargo metadata --offline
+
+# 裸跑 cargo metadata 会解析「所有平台」的依赖（含 Android/Linux 专用 crate），
+# 首次会比较慢；日常查依赖用下面这个别名即可，等价于 rust-analyzer 的调用。
+[alias]
+m = ["metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc"]

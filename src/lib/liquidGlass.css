@@ -1,0 +1,36 @@
+.liquid-glass-optical {
+  background-color: var(--glass-tint, rgb(255 255 255 / 7%));
+  background-image: linear-gradient(150deg, rgb(218 235 255 / 13%), transparent 48%);
+  color: #f6f9ff;
+}
+
+.liquid-glass-optical.has-optics {
+  background-color: var(--glass-tint, rgb(255 255 255 / 6%));
+  /* Frost the backdrop before the refraction filter so glass never reads as a
+     flat black panel; surfaces can still override with their own blur radius. */
+  backdrop-filter: blur(6px) var(--glass-filter) saturate(1.2);
+}
+
+/* Fallback glass for engines without SVG backdrop filters (Android WebView,
+   Safari, Firefox): frost with a plain blur so it still reads as glass. */
+.liquid-glass-flat {
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+.liquid-glass-optical:is(.settings-dialog, .drawer-panel, .control-popup, .liquid-glass-menu) {
+  --glass-tint: rgb(255 255 255 / 9%);
+}
+
+.liquid-glass-optical.text-ink-dim,
+.liquid-glass-optical .text-ink-dim { color: #e6efff; }
+.liquid-glass-optical.text-ink-faint,
+.liquid-glass-optical .text-ink-faint { color: #bdcde4; }
+.liquid-glass-optical :is(button, a, input):focus-visible,
+.liquid-glass-optical:focus-visible { outline-color: #a9d5ff; }
+
+.liquid-glass-definitions {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}

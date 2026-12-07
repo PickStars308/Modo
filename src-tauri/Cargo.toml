@@ -1,0 +1,66 @@
+[package]
+name = "modo"
+version = "1.0.0"
+description = "MODO 本地音乐播放器"
+authors = ["PickStars"]
+license = "AGPL-3.0-only"
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "modo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Shared by the two supported targets: Windows (PC) and Android.
+tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# gzip 之外还要 brotli/deflate：汽水（字节）的接口常回 Content-Encoding: br，
+# 只开 gzip 时 reqwest 无法解压，表现为 "error decoding response body"。
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "deflate", "json"] }
+aes = "0.8"
+aes-gcm = "0.10"
+argon2 = "0.5"
+flate2 = "1"
+md-5 = "0.10"
+rand = "0.8"
+base64 = "0.22"
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+sha2 = "0.10"
+num-bigint = "0.4"
+oxideav-ape = { version = "0.0.5", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+# PC-only: global shortcuts and single-instance behaviour have no Android equivalent.
+[target.'cfg(all(not(target_os = "android"), not(target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+dirs = "7"
+
+# PC-only: the desktop-mode（桌面模式/桌面图标动画）backend is Win32.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_System_Diagnostics_Debug", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# 这台机器的 MSVC（VS 18 / 14.52）在给 ring 这类超长命令行生成调试记录时会报
+#   cl : Command line error D8050 : cannot execute 'c1.dll'
+# 关掉 debug 配置的调试信息即可绕开（cc 不再传 -Z7），release 构建不受影响。
+[profile.dev]
+debug = 0
