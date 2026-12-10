@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isLowPowerDevice } from '../lib/themeAnimation';
 import ClassicLyrics from './ClassicLyrics.vue';
 import ClockLyrics from './ClockLyrics.vue';
 import KineticLyrics from './KineticLyrics.vue';
@@ -250,8 +251,9 @@ watch(() => props.cover, (source, _, onCleanup) => {
 }, { immediate: true });
 
 function draw(now: number): void {
-  frame = requestAnimationFrame(draw);
-  if (document.hidden || now - last < 40) return;
+  frame = 0;
+  if (document.hidden) { last = 0; frame = requestAnimationFrame(draw); return; }
+  if (now - last < (isLowPowerDevice() ? 52 : 40)) { frame = requestAnimationFrame(draw); return; }
   const target = canvas.value;
   const context = target?.getContext('2d', { alpha: false });
   if (!target || !context || !target.clientWidth || !target.clientHeight) return;
@@ -262,7 +264,7 @@ function draw(now: number): void {
   const width = Math.max(1, Math.round(192 * Math.min(1, aspect)));
   const height = Math.max(1, Math.round(192 / Math.max(1, aspect)));
   const resized = !pixels || pixels.width !== width || pixels.height !== height;
-  if (reducedMotion.matches && !resized && !paletteDirty) return;
+  if (reducedMotion.matches && !resized && !paletteDirty) { last = now; return; }
   if (!pixels || resized) {
     target.width = width;
     target.height = height;
@@ -328,6 +330,7 @@ function draw(now: number): void {
   }
   context.putImageData(pixels, 0, 0);
   paletteDirty = progress < 1;
+  if (!reducedMotion.matches || paletteDirty) frame = requestAnimationFrame(draw);
 }
 onMounted(() => { frame = requestAnimationFrame(draw); });
 onBeforeUnmount(() => cancelAnimationFrame(frame));

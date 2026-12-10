@@ -72,6 +72,17 @@ const messages: Record<string, Message> = {
   'settings.section.experimental': { zh: '实验', en: 'Experimental' },
   'settings.section.language': { zh: '语言', en: 'Language' },
   'settings.section.help': { zh: '帮助', en: 'Help' },
+  'settings.section.credits': { zh: '鸣谢', en: 'Credits' },
+
+  // Credits section
+  'credits.intro': {
+    zh: 'MODO 站在这些开源项目与服务的肩膀上，谢谢每一位作者与维护者。',
+    en: 'MODO stands on the shoulders of these open-source projects and services. Thanks to every author and maintainer.',
+  },
+  'credits.legal': {
+    zh: '音乐、歌词与封面的版权归各自权利人所有；本项目仅做本地播放，不提供任何绕过付费或会员限制的功能。',
+    en: 'Music, lyrics and artwork remain the property of their respective owners. MODO only plays content you are already entitled to access.',
+  },
 
   // Language section
   'language.desc': {
@@ -97,6 +108,11 @@ export function t(key: string): string {
   const message = messages[key];
   if (!message) return key;
   return locale.value === 'en' ? message.en : message.zh;
+}
+
+/** Picks the string for the active locale; for short inline strings without a key. */
+export function pick(zh: string, en: string): string {
+  return locale.value === 'en' ? en : zh;
 }
 
 /** Exposed for tests and for the "help us translate" flow. */

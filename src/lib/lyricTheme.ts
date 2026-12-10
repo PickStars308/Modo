@@ -26,6 +26,7 @@ export const LYRIC_THEMES: LyricThemeItem[] = [
   { id: 'blob', name: '游色' },
   { id: 'contour', name: '异色靶心' },
   { id: 'wisteria', name: '紫藤长廊' },
+  { id: 'snow-writing', name: '雪落成文' },
 ];
 
 const KEY = 'modo.lyrictheme';

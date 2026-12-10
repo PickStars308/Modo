@@ -51,20 +51,35 @@ auth-state*.json
 storage-state*.json
 storageState*.json
 
-# Signing keys and machine-specific build settings
+# ---------------------------------------------------------------
+# 签名材料：一律不入库
+# Android 的 keystore 一旦泄露，任何人都能签出和官方包同签名的 APK，
+# 也能给已安装用户推送更新，所以这里按“宁可多忽略”处理。
+# CI 上的做法见 .github/workflows/release.yml：密钥只存在 GitHub Secrets，
+# 构建时解码到 src-tauri/gen/android/app/，用完的 runner 直接销毁。
+# ---------------------------------------------------------------
+# Android 密钥库 / 明文密码文件
+*.jks
+*.keystore
+*.bks
+keystore.properties
+key.properties
+signing.properties
+# 生成出来的 Android 工程里也显式挡一遍，避免 gen/android 被重新 init 后漏掉
+src-tauri/gen/android/keystore.properties
+src-tauri/gen/android/app/*.jks
+src-tauri/gen/android/app/*.keystore
+# iOS / 桌面平台签名
 *.key
 *.p12
 *.pfx
-*.jks
-*.keystore
 *.mobileprovision
 *.provisionprofile
 private*.pem
 *-private.pem
 id_rsa*
 id_ed25519*
-keystore.properties
-key.properties
+# 本机专属构建配置
 local.properties
 *.tsbuildinfo
 *.tmp

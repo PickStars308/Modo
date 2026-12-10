@@ -18,6 +18,7 @@ import LyricsTyndallTheme from '../components/LyricsTyndallTheme.vue';
 import LyricsBlobTheme from '../components/LyricsBlobTheme.vue';
 import LyricsContourTheme from '../components/LyricsContourTheme.vue';
 import LyricsWisteriaTheme from '../components/LyricsWisteriaTheme.vue';
+import SnowWriting from '../components/SnowWriting.vue';
 
 const themes = {
   ripple: LyricsRippleTheme,
@@ -40,6 +41,7 @@ const themes = {
   blob: LyricsBlobTheme,
   contour: LyricsContourTheme,
   wisteria: LyricsWisteriaTheme,
+  'snow-writing': SnowWriting,
 } as const;
 
 export function resolveLyricTheme(id: string) {

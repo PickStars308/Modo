@@ -3,7 +3,7 @@ import { liquidGlass as vLiquidGlass } from '../lib/liquidGlassSurface';
 import { invoke } from '@tauri-apps/api/core';
 defineOptions({ name: 'HomeView' });
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import CoverCanvas from '../components/CoverCanvas.vue';
 import GuestHome from '../components/GuestHome.vue';
 import LiquidGlass from '../components/LiquidGlass.vue';
@@ -87,6 +87,7 @@ import { easterEggEnabled, isEasterEggSong } from '../lib/easterEgg';
 import { isAndroid, isMobile } from '../lib/platform';
 
 const router = useRouter();
+const route = useRoute();
 const neteaseSession = ref<Session>({ loggedIn: false, nickname: '', avatar: '', userId: 0, vipType: 0 });
 const qqSession = ref<QqSession>({ loggedIn: false, nickname: '', avatar: '', userId: 0, vipType: 0 });
 const kugouSession = ref({ loggedIn: false, userId: '', nickname: '', avatar: '' });
@@ -121,7 +122,6 @@ function likedPlaylist(songs: Track[], existing?: Playlist): Playlist {
 function syncLikedPlaylist(songs: Track[]): void {
   likedCache.value = songs;
   const existing = playlists.value.find(item => item.liked);
-  if (!existing && activePlatform.value === 'netease') return;
   const entry = likedPlaylist(songs, existing);
   playlists.value = existing
     ? playlists.value.map(item => item.id === existing.id ? entry : item)
@@ -1413,7 +1413,10 @@ async function loadNetease(refresh = false): Promise<void> {
   if (token !== platformToken || activePlatform.value !== 'netease') return;
   likedCache.value = liked;
   likedReady.value = ready;
-  updateLibraryPlaylists([...dailyPlaylist, ...owned.map(item => ready && item.liked ? likedPlaylist(liked, item) : item), ...charts], refresh);
+  // 不能只依赖服务端的 specialType=5：字段类型变动时它会被读成 0，
+  // 「我喜欢的音乐」整条就从列表里消失了。缓存取到了就自己补一条。
+  const likedEntry: Playlist[] = ready && !owned.some(item => item.liked) ? [likedPlaylist(liked)] : [];
+  updateLibraryPlaylists([...dailyPlaylist, ...likedEntry, ...owned.map(item => ready && item.liked ? likedPlaylist(liked, item) : item), ...charts], refresh);
   loadImages(playlists.value);
 }
 
@@ -1930,6 +1933,51 @@ async function openPlaylist(): Promise<true | void> {
   loadImages(list);
   return true;
 }
+
+/// 侧栏「我喜欢」落在首页的虚拟歌单上：复用登录时取好的缓存（liked_tracks），
+/// 播放队列、红心按钮和音质选择都在这个组件里，所以不另开页面。
+let likedPending = false;
+
+async function openLikedFromRoute(): Promise<void> {
+  if (route.query.panel !== 'liked') return;
+  const index = playlistItems.value.findIndex((item) => item.liked);
+  if (index < 0) {
+    if (!neteaseSession.value.loggedIn) {
+      showToast('提示', '请先在平台连接里登录网易云音乐');
+      void router.replace({ path: '/', query: {} });
+      return;
+    }
+    if (likedReady.value) {
+      // 服务端没给 specialType，列表里就没有这条虚拟歌单：退回用缓存直接开列表。
+      if (!likedCache.value.length) {
+        showToast('提示', '网易云返回的「我喜欢的音乐」是空的');
+      } else {
+        tracks.value = likedCache.value;
+        activeTrack.value = 0;
+        mode.value = 'songs';
+        loadImages(tracks.value);
+      }
+      void router.replace({ path: '/', query: {} });
+      return;
+    }
+    // 刚启动时歌单还在路上：挂起，等列表到了再自动接上，不要先报「没有数据」。
+    likedPending = true;
+    return;
+  }
+  likedPending = false;
+  activePlaylist.value = index;
+  await nextTick();
+  await openPlaylist();
+  void router.replace({ path: '/', query: {} });
+}
+
+watch(() => route.query.panel, (panel) => {
+  if (panel === 'liked') void openLikedFromRoute();
+}, { immediate: true });
+
+watch(() => playlistItems.value.length, () => {
+  if (likedPending) void openLikedFromRoute();
+});
 
 function backToPlaylists(): void {
   if (showLyrics.value) {
@@ -3003,10 +3051,10 @@ onBeforeUnmount(() => {
           :artist="nowPlaying?.artist ?? ''"
           :analyser="analyserNode"
           :playing="playing"
-          :track-duration="['christmas', 'retro-future', 'code-rain', 'sword-lake', 'arc-weld', 'blob', 'contour'].includes(sceneTheme) ? audioDuration : undefined"
+          :track-duration="['christmas', 'retro-future', 'code-rain', 'sword-lake', 'arc-weld', 'blob', 'contour', 'snow-writing'].includes(sceneTheme) ? audioDuration : undefined"
           :orbit-anchor="sceneTheme === 'christmas' ? orbitAnchor : undefined"
           :time="(sceneTheme === 'arc-weld' || sceneTheme === 'blob') ? (sceneVisible ? currentTime : undefined)
-            : ['christmas', 'book', 'retro-future', 'code-rain', 'sword-lake', 'contour', 'wisteria'].includes(sceneTheme) ? currentTime
+            : ['christmas', 'book', 'retro-future', 'code-rain', 'sword-lake', 'contour', 'wisteria', 'snow-writing'].includes(sceneTheme) ? currentTime
             : sceneTheme === 'rail' ? Math.floor(currentTime)
             : ['ripple', 'flight', 'backlight', 'nightmarket', 'starfield'].includes(sceneTheme) ? Math.floor(currentTime * 20) / 20 : undefined"
         />

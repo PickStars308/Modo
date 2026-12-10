@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import GlowLyricText from './GlowLyricText.vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio } from '../lib/themeAnimation';
 import {
   COVER_PERSPECTIVE, COVER_RENDER_SCALE, createCoverParticleFallback, createCoverParticleRenderer, sampleCoverParticles,
   type CoverParticleRenderer, type ParticlePose,
@@ -111,7 +113,7 @@ function resize(): void {
   const width = viewport.value?.clientWidth;
   if (!width) return;
   sceneWidth = width;
-  const pixels = Math.round(width * COVER_RENDER_SCALE * Math.min(window.devicePixelRatio || 1, 2));
+  const pixels = Math.round(width * COVER_RENDER_SCALE * themePixelRatio(width, width, isMobile));
   for (const canvas of [gpuCanvas.value, fallbackCanvas.value]) {
     if (canvas && canvas.width !== pixels) canvas.width = canvas.height = pixels;
   }

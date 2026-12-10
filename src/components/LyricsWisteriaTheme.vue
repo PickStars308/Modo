@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import LyricsFlightTheme from './LyricsFlightTheme.vue';
 import { isMobile } from '../lib/platform';
+import { isLowPowerDevice, themePixelRatio } from '../lib/themeAnimation';
 
 defineProps<{
   active?: number;
@@ -613,9 +614,14 @@ onMounted(() => {
     canopyAtlas = createCanopyAtlas();
   }
   const animate = (now: number) => {
+    // No redraw while the window is in the background; the browser already throttles the
+    // callback, this only removes the wasted full-screen paint.
+    if (document.hidden) { frame = requestAnimationFrame(animate); return; }
     startedAt ??= now;
     // Accept slightly early callbacks without drawing on every high-refresh frame.
-    if (now - lastDraw >= (isMobile ? 14 : 16)) {
+    // Weak phones keep the canopy at ~33fps instead of 60: it drifts slowly enough that
+    // the difference is invisible, but it halves the full-screen redraw cost.
+    if (now - lastDraw >= (isMobile ? (isLowPowerDevice() ? 30 : 14) : 16)) {
       const time = (now - startedAt) / 1000;
       render(time);
       lastDraw = now;
@@ -625,9 +631,7 @@ onMounted(() => {
   observer = new ResizeObserver(() => {
     const cssWidth = surface.clientWidth;
     const cssHeight = surface.clientHeight;
-    const ratio = isMobile
-      ? Math.min(devicePixelRatio || 1, 1, Math.sqrt(360_000 / Math.max(1, cssWidth * cssHeight)))
-      : Math.min(devicePixelRatio || 1, 1.5);
+    const ratio = themePixelRatio(cssWidth, cssHeight, isMobile);
     const width = Math.max(1, Math.round(cssWidth * ratio));
     const height = Math.max(1, Math.round(cssHeight * ratio));
     if (surface.width !== width || surface.height !== height) {

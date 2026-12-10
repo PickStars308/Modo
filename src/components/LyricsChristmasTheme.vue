@@ -2,6 +2,8 @@
 /// <reference lib="es2022.intl" />
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio, useThemeAnimation } from '../lib/themeAnimation';
 
 const props = defineProps<{
   backgroundOnly?: boolean;
@@ -92,6 +94,8 @@ watch(() => props.orbitAnchor, () => {
 });
 watch(() => props.backgroundOnly, () => {
   started = undefined;
+  cancelAnimationFrame(frame);
+  frame = 0;
 });
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
@@ -584,36 +588,37 @@ function render(ctx: CanvasRenderingContext2D, w: number, h: number, time: numbe
   }
 }
 
-onMounted(() => {
+let lastView = '';
+let lastFrame = 0;
+const minFrameMs = isMobile ? 1000 / 30 : 1000 / 45;
+const tick = (now: number) => {
+  frame = 0;
   const element = canvas.value;
   const ctx = element?.getContext('2d');
-  if (!element || !ctx) return;
-  let lastView = '';
-  let lastFrame = 0;
-  const tick = (now: number) => {
-    started ??= now;
-    const dt = lastFrame ? Math.min(.1, (now - lastFrame) / 1000) : 0;
-    lastFrame = now;
-    updateAnchor(dt);
-    const { clientWidth: w, clientHeight: h } = element;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const still = motion.matches || props.backgroundOnly;
-    const view = [w, h, ratio, still, props.customBackground, motion.matches ? [lyric.value?.text, orbit.value?.progress] : ''].join('/');
-    if (w && h && (view !== lastView || !still)) {
-      const width = Math.round(w * ratio), height = Math.round(h * ratio);
-      if (element.width !== width || element.height !== height) {
-        element.width = width;
-        element.height = height;
-      }
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      render(ctx, w, h, still ? 4 : (now - started) / 1000);
-      lastView = view;
-    }
-    frame = requestAnimationFrame(tick);
-  };
-  frame = requestAnimationFrame(tick);
-});
-onBeforeUnmount(() => cancelAnimationFrame(frame));
+  if (!element || !ctx || document.hidden) { lastFrame = 0; return; }
+  if (lastFrame && now - lastFrame < minFrameMs) { frame = requestAnimationFrame(tick); return; }
+  started ??= now;
+  const dt = lastFrame ? Math.min(.1, (now - lastFrame) / 1000) : 0;
+  lastFrame = now;
+  updateAnchor(dt);
+  const { clientWidth: w, clientHeight: h } = element;
+  const ratio = themePixelRatio(w, h, isMobile);
+  const still = motion.matches || props.backgroundOnly;
+  const view = [w, h, ratio, still, props.customBackground, motion.matches ? [lyric.value?.text, orbit.value?.progress] : ''].join('/');
+  if (w && h && (view !== lastView || !still)) {
+    const width = Math.round(w * ratio), height = Math.round(h * ratio);
+    if (element.width !== width || element.height !== height) { element.width = width; element.height = height; }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    render(ctx, w, h, still ? 4 : (now - started) / 1000);
+    lastView = view;
+  }
+  if (!motion.matches && !props.backgroundOnly) frame = requestAnimationFrame(tick);
+};
+const startAnimation = () => { if (!motion.matches && !props.backgroundOnly && !frame) frame = requestAnimationFrame(tick); };
+const stopAnimation = () => { cancelAnimationFrame(frame); frame = 0; };
+onMounted(() => { startAnimation(); });
+useThemeAnimation(startAnimation, stopAnimation);
+onBeforeUnmount(stopAnimation);
 </script>
 
 <template>

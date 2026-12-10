@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import GlowLyricText from './GlowLyricText.vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio, useThemeLoop } from '../lib/themeAnimation';
 
 const props = defineProps<{
   time?: number;
@@ -83,8 +85,13 @@ interface LightBeam {
 
 const glyphs: GlyphParticle[] = [];
 const beams: LightBeam[] = [];
-let frame = 0;
 let lastFrame = 0;
+// Cached once per resize: reading clientWidth/clientHeight inside the frame loop forces a
+// layout flush 60 times a second, which was the biggest cost in this theme.
+let viewWidth = 0;
+let viewHeight = 0;
+let viewRatio = 1;
+let viewContext: CanvasRenderingContext2D | null = null;
 let fieldTime = 0;
 let nextBurstAt = 1.1;
 let nextSceneAt = 1.8;
@@ -788,18 +795,27 @@ function drawGlyphs(context: CanvasRenderingContext2D, now: number, delta: numbe
   context.restore();
 }
 
-function paint(now: number): void {
-  frame = requestAnimationFrame(paint);
-  const delta = lastFrame ? Math.min(.04, (now - lastFrame) / 1000) : 0;
-  lastFrame = now;
-  if (document.hidden) return;
+function measure(): void {
   const element = canvas.value;
-  const context = element?.getContext('2d');
-  if (!element || !context) return;
+  if (!element) return;
   const width = element.clientWidth;
   const height = element.clientHeight;
   if (!width || !height) return;
-  const ratio = Math.min(devicePixelRatio || 1, 1.5);
+  viewWidth = width;
+  viewHeight = height;
+  viewRatio = themePixelRatio(width, height, isMobile);
+  viewContext = element.getContext('2d');
+}
+
+function paint(now: number): void {
+  const delta = lastFrame ? Math.min(.04, (now - lastFrame) / 1000) : 0;
+  lastFrame = now;
+  const element = canvas.value;
+  const context = viewContext;
+  if (!element || !context || !viewWidth || !viewHeight) return;
+  const width = viewWidth;
+  const height = viewHeight;
+  const ratio = viewRatio;
   const pixelWidth = Math.round(width * ratio);
   const pixelHeight = Math.round(height * ratio);
   const resized = element.width !== pixelWidth || element.height !== pixelHeight;
@@ -834,6 +850,8 @@ function paint(now: number): void {
   context.globalAlpha = 1;
 }
 
+const loop = useThemeLoop(paint, { isBackground: () => props.backgroundOnly });
+
 onMounted(() => {
   if (lyricButton.value) fitLyric(lyricButton.value);
   canvas.value?.parentElement?.querySelectorAll<HTMLElement>('.tyndall-lyric .lyric-glow-glyph, .previous .lyric-glow-glyph')
@@ -844,17 +862,19 @@ onMounted(() => {
   if (previous) placePreview(previous as HTMLElement);
   resizeObserver = new ResizeObserver(() => {
     staticDirty = true;
+    measure();
     if (lyricButton.value) fitLyric(lyricButton.value);
     canvas.value?.parentElement?.querySelectorAll<HTMLElement>('.tyndall-next').forEach(placePreview);
   });
   if (canvas.value) resizeObserver.observe(canvas.value);
   motion.addEventListener('change', onMotionChange);
-  frame = requestAnimationFrame(paint);
+  measure();
+  loop.start();
 });
 onBeforeUnmount(() => {
   motion.removeEventListener('change', onMotionChange);
   resizeObserver?.disconnect();
-  cancelAnimationFrame(frame);
+  loop.stop();
 });
 </script>
 

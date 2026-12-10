@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio } from '../lib/themeAnimation';
 
 const props = defineProps<{
   lines: { text: string; time: number }[];
@@ -265,7 +267,7 @@ function resize(): void {
   const element = canvas.value;
   if (!element) return;
   ({ width, height } = element.getBoundingClientRect());
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = themePixelRatio(width, height, isMobile);
   element.width = Math.round(width * dpr);
   element.height = Math.round(height * dpr);
   element.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import GlowLyricText from './GlowLyricText.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio, useThemeLoop } from '../lib/themeAnimation';
 
 interface Line { text: string; time: number }
 const props = defineProps<{
@@ -156,6 +158,15 @@ const objects = Array.from({ length: objectCount }, (_, index) => {
 
 const defaultColors: Point[] = [[167, 203, 255], [137, 225, 238], [201, 158, 244], [246, 168, 170]];
 let colors = defaultColors;
+let objectColors: Point[] = [];
+function rebuildObjectColors(): void {
+  objectColors = objects.map(object => {
+    const color = colors[object.index % colors.length];
+    const lift = .22 + Math.min(3, Math.floor(object.index / colors.length)) * .05;
+    return color.map(channel => Math.round(channel + (255 - channel) * Math.min(.85, lift))) as Point;
+  });
+}
+rebuildObjectColors();
 watch(() => props.cover, (source, _, cleanup) => {
   colors = defaultColors;
   if (!source || props.math) return;
@@ -184,17 +195,15 @@ watch(() => props.cover, (source, _, cleanup) => {
         if (palette.every(other => Math.hypot(...color.map((channel, i) => channel - other[i])) > 48)) palette.push(color);
         if (palette.length === objects.length) break;
       }
-      if (palette.length) colors = palette;
+      if (palette.length) { colors = palette; rebuildObjectColors(); }
     } catch { /* Cross-origin images can prevent pixel sampling. */ }
   };
   cover.src = source;
 }, { immediate: true });
-let frame = 0;
 let previous = 0;
 let context: CanvasRenderingContext2D | null = null;
 
 function draw(now: number): void {
-  frame = requestAnimationFrame(draw);
   if (document.hidden) {
     previous = 0;
     return;
@@ -222,7 +231,7 @@ function draw(now: number): void {
   }
   const element = canvas.value;
   if (!element || !context) return;
-  const ratio = Math.min(1.5, window.devicePixelRatio || 1);
+  const ratio = themePixelRatio(width, height, isMobile);
   const pixelWidth = Math.round(width * ratio);
   const pixelHeight = Math.round(height * ratio);
   if (element.width !== pixelWidth || element.height !== pixelHeight) {
@@ -251,9 +260,12 @@ function draw(now: number): void {
         Math.abs(centerY * projectedScale) > height / 2 + margin) continue;
     const flashPhase = ((now + object.depth) % object.glitter) / object.glitter;
     const flash = reducedMotion.matches ? 0 : Math.max(0, 1 - Math.abs(flashPhase - .5) * 17) ** 2;
-    const lift = .22 + Math.min(3, Math.floor(object.index / colors.length)) * .05 + flash * .45;
-    const color = colors[object.index % colors.length].map(channel => Math.round(channel + (255 - channel) * Math.min(.85, lift)));
-    context.fillStyle = `rgba(${color.join(',')},${fade * (.36 + flash * .55)})`;
+    const baseColor = objectColors[object.index];
+    const flashMix = flash * .45;
+    const r = Math.round(baseColor[0] + (255 - baseColor[0]) * flashMix);
+    const g = Math.round(baseColor[1] + (255 - baseColor[1]) * flashMix);
+    const b = Math.round(baseColor[2] + (255 - baseColor[2]) * flashMix);
+    context.fillStyle = `rgba(${r},${g},${b},${fade * (.36 + flash * .55)})`;
     context.beginPath();
     for (const [x, y, z] of object.dots) {
       const horizontal = x * cosine + z * sine;
@@ -271,12 +283,14 @@ function draw(now: number): void {
   }
 }
 watch(() => props.lines, () => { camera.value = target.value; });
+const loop = useThemeLoop(draw, { isBackground: () => props.backgroundOnly });
+
 onMounted(() => {
   camera.value = target.value;
   context = canvas.value?.getContext('2d') ?? null;
-  frame = requestAnimationFrame(draw);
+  loop.start();
 });
-onBeforeUnmount(() => cancelAnimationFrame(frame));
+onBeforeUnmount(() => loop.stop());
 </script>
 
 <template>

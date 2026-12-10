@@ -410,6 +410,17 @@ pub async fn login_status(state: State<'_, LoginState>) -> Result<Session, Strin
     })
 }
 
+/// 网易云的字段类型并不稳定：`specialType`、`creator.userId` 都出现过数字与字符串两种形态。
+/// 只认 `as_u64` 会让「我喜欢的音乐」这一条直接消失（`specialType` 读成 0 → 不当成喜欢），
+/// 表现为「点了喜欢、列表里却没有这个歌单」。
+fn loose_u64(value: Option<&Value>) -> Option<u64> {
+    match value? {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn user_playlists(
     state: State<'_, LoginState>,
@@ -429,17 +440,16 @@ pub async fn user_playlists(
     Ok(list
         .iter()
         .map(|item| {
-            let owned = item
-                .get("creator")
-                .and_then(|creator| creator.get("userId"))
-                .or_else(|| item.get("userId"))
-                .and_then(Value::as_u64)
-                == Some(uid);
-            let special_type = item.get("specialType").and_then(Value::as_u64).unwrap_or(0);
+            let owned = loose_u64(
+                item.get("creator")
+                    .and_then(|creator| creator.get("userId"))
+                    .or_else(|| item.get("userId")),
+            ) == Some(uid);
+            let special_type = loose_u64(item.get("specialType")).unwrap_or(0);
             Playlist {
             editable: owned && special_type == 0,
             liked: owned && special_type == 5,
-            id: item.get("id").and_then(|value| value.as_u64()).unwrap_or(0),
+            id: loose_u64(item.get("id")).unwrap_or(0),
             name: item
                 .get("name")
                 .and_then(|value| value.as_str())
@@ -450,10 +460,7 @@ pub async fn user_playlists(
                 .and_then(|value| value.as_str())
                 .unwrap_or("")
                 .to_string(),
-            count: item
-                .get("trackCount")
-                .and_then(|value| value.as_u64())
-                .unwrap_or(0),
+            count: loose_u64(item.get("trackCount")).unwrap_or(0),
             }
         })
         .collect())
@@ -585,26 +592,66 @@ fn map_tracks(items: &[Value]) -> Vec<Track> {
         .collect()
 }
 
+/// 把歌单接口里的 id 拼进请求体：数字直接用，字符串去掉引号再用。
+fn json_id(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.trim().to_string(),
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn liked_tracks(state: State<'_, LoginState>, uid: u64) -> Result<Vec<Track>, String> {
-    let body = eapi_post(state.inner(), "/api/likelist", json!({ "uid": uid })).await?;
+    // 参考 netmusic-api 的 module/likelist.js：eapi 下取红心列表是 `/api/song/like/get`，
+    // 老的 `/api/likelist` 是 weapi 时代的路径，eapi 请求它拿不到 ids —— 表现就是
+    // 「红心点了、歌单里一首都没有」。两个都试，兼容不同账号与接口版本。
+    let mut body = eapi_post(state.inner(), "/api/song/like/get", json!({ "uid": uid })).await?;
+    if body.get("ids").is_none() {
+        if let Ok(fallback) = eapi_post(state.inner(), "/api/likelist", json!({ "uid": uid })).await {
+            if fallback.get("ids").is_some() {
+                body = fallback;
+            }
+        }
+    }
     let ids: Vec<Value> = body
         .get("ids")
         .and_then(|value| value.as_array())
         .cloned()
         .unwrap_or_default();
     if ids.is_empty() {
+        // 把状态码和原文打到终端：能直接区分「接口不认路径」和「账号确实没有红心」。
+        eprintln!(
+            "[MODO] 红心列表为空（uid={uid}）：{}",
+            serde_json::to_string(&body).unwrap_or_else(|_| "<无法序列化>".into())
+        );
         return Ok(Vec::new());
     }
     // 之前只取前 100 首，喜欢超过 100 首就会丢歌；改成按批取全部。
     let mut tracks = Vec::new();
     for chunk in ids.chunks(500) {
-        let detail = eapi_post(state.inner(), "/api/song/detail", json!({ "ids": chunk })).await?;
-        let songs = detail
+        // 参考 module/song_detail.js：批量详情走 v3，用 `c=[{"id":..}]` 字符串传参。
+        let c = format!(
+            "[{}]",
+            chunk.iter().map(|id| format!("{{\"id\":{}}}", json_id(id))).collect::<Vec<_>>().join(",")
+        );
+        let detail = eapi_post(state.inner(), "/api/v3/song/detail", json!({ "c": c })).await?;
+        let mut songs = detail
             .get("songs")
             .and_then(|value| value.as_array())
             .cloned()
             .unwrap_or_default();
+        if songs.is_empty() {
+            // v3 不可用时退回老接口，别让整份红心列表跟着空掉。
+            let legacy = eapi_post(state.inner(), "/api/song/detail", json!({ "ids": chunk })).await?;
+            songs = legacy
+                .get("songs")
+                .and_then(|value| value.as_array())
+                .cloned()
+                .unwrap_or_default();
+        }
+        if songs.is_empty() {
+            eprintln!("[MODO] 红心歌曲详情为空：本次请求 {} 首", chunk.len());
+        }
         tracks.extend(map_tracks(&songs));
     }
     Ok(tracks)

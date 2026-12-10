@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio } from '../lib/themeAnimation';
 
 const props = defineProps<{
   customBackground?: boolean;
@@ -537,7 +539,7 @@ function resize(): void {
   width = element.clientWidth;
   height = element.clientHeight;
   focal = Math.min(height * 1.1, width * 1.73);
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+  const dpr = themePixelRatio(width, height, isMobile);
   element.width = Math.round(width * dpr);
   element.height = Math.round(height * dpr);
   element.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0);

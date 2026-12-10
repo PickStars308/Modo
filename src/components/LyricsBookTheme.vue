@@ -213,6 +213,7 @@ function onResize(): void {
   updateViewport();
   applyCamera();
   lastIndex = -1;
+  if (focused.value) scheduleCamera();
   void updateTarget(true);
 }
 
@@ -231,12 +232,19 @@ function cameraTick(): void {
     curX += dx * .18;
     curY += dy * .18;
     applyCamera();
-  } else if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
-    curX = targetX;
-    curY = targetY;
-    applyCamera();
+    rafId = requestAnimationFrame(cameraTick);
+  } else {
+    if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
+      curX = targetX;
+      curY = targetY;
+      applyCamera();
+    }
+    rafId = 0;
   }
-  rafId = requestAnimationFrame(cameraTick);
+}
+
+function scheduleCamera(): void {
+  if (!rafId) rafId = requestAnimationFrame(cameraTick);
 }
 
 function localCenter(el: HTMLElement, root: HTMLElement): { x: number; y: number } {
@@ -288,11 +296,11 @@ async function updateTarget(force = false): Promise<void> {
   targetY = -(visibleY - book.offsetHeight / 2) * scale;
 }
 
-watch(() => props.active, () => { void updateTarget(true); });
-watch(() => props.time, () => { void updateTarget(); });
+watch(() => props.active, () => { scheduleCamera(); void updateTarget(true); });
+watch(() => props.time, () => { if (focused.value) scheduleCamera(); void updateTarget(); });
 watch(focused, (active) => {
   applyCamera();
-  if (active) void updateTarget(true);
+  if (active) { scheduleCamera(); void updateTarget(true); }
   else resetCamera();
 });
 watch([pageIndex, pageStart, compact], () => {
@@ -306,7 +314,6 @@ onMounted(() => {
   window.addEventListener('resize', onResize);
   window.visualViewport?.addEventListener('resize', onResize);
   applyCamera();
-  rafId = requestAnimationFrame(cameraTick);
   void updateTarget(true);
 });
 

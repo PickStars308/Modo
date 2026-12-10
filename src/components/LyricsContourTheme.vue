@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watchPostEffect } from 'vue';
+import { computed, onBeforeUnmount, ref, watchPostEffect } from 'vue';
+import { useThemeAnimation } from '../lib/themeAnimation';
 
 const props = defineProps<{
   lines?: { time: number; text: string }[];
@@ -83,12 +84,14 @@ function animate(now: number): void {
   frame = requestAnimationFrame(animate);
 }
 
-onMounted(() => {
-  if (!props.preview && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+const startAnimation = () => {
+  if (!props.preview && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !frame) {
     frame = requestAnimationFrame(animate);
   }
-});
-onBeforeUnmount(() => cancelAnimationFrame(frame));
+};
+const stopAnimation = () => { cancelAnimationFrame(frame); frame = 0; };
+useThemeAnimation(startAnimation, stopAnimation);
+onBeforeUnmount(stopAnimation);
 </script>
 
 <template>

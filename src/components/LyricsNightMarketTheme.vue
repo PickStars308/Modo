@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useThemeLoop } from '../lib/themeAnimation';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio } from '../lib/themeAnimation';
 
 const props = defineProps<{
   backgroundOnly?: boolean;
@@ -21,7 +24,6 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const sceneHeight = 900;
 const cityWidth = 3000;
 const marketWidth = 3600;
-let frame = 0;
 let lastFrame = 0;
 let elapsed = 0;
 let staticRendered = false;
@@ -632,8 +634,6 @@ function tileLayer(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, dist
 }
 
 function draw(now: number): void {
-  frame = requestAnimationFrame(draw);
-  if (document.hidden) { lastFrame = now; return; }
   if (now - lastFrame < 1000 / 30 - 1) return;
   const element = canvas.value;
   if (!element || !context || !skyline || !market) return;
@@ -642,7 +642,7 @@ function draw(now: number): void {
   const delta = lastFrame ? Math.min(80, now - lastFrame) : 0;
   lastFrame = now;
   if (!reducedMotion.matches) elapsed += delta / 1000;
-  const ratio = Math.min(window.devicePixelRatio || 1, width < 900 ? 1 : 1.4);
+  const ratio = themePixelRatio(width, height, isMobile);
   const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
   const resized = element.width !== pixelWidth || element.height !== pixelHeight;
   if (reducedMotion.matches && staticRendered && !resized) return;
@@ -755,6 +755,8 @@ function draw(now: number): void {
   staticRendered = reducedMotion.matches;
 }
 
+const loop = useThemeLoop(draw, { fps: 30, isBackground: () => props.backgroundOnly });
+
 onMounted(() => {
   context = canvas.value?.getContext('2d') ?? null;
   skyline = createSkyline();
@@ -763,10 +765,10 @@ onMounted(() => {
   windowScene = document.createElement('canvas');
   lyricMask = document.createElement('canvas');
   clearLetters = document.createElement('canvas');
-  frame = requestAnimationFrame(draw);
+  loop.start();
 });
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frame);
+  loop.stop();
   if (skyline) skyline.width = skyline.height = 0;
   if (market) market.width = market.height = 0;
   if (condensation) condensation.width = condensation.height = 0;

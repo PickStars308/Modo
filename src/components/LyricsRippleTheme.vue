@@ -2,6 +2,8 @@
 import { liquidGlass as vLiquidGlass } from '../lib/liquidGlassSurface';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createRippleRenderer } from '../lib/rippleRenderer';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio, useThemeLoop } from '../lib/themeAnimation';
 
 const props = defineProps<{
   backgroundOnly?: boolean;
@@ -26,7 +28,6 @@ const rainIntervalRange = 3600;
 let nextRain = performance.now() + 900 + Math.random() * 2200;
 let drop: Raindrop | undefined;
 let waves: Wave[] = [];
-let frame = 0;
 let lastFrame = 0;
 const fps = ref(0);
 const frameTime = ref(0);
@@ -209,7 +210,6 @@ watch(() => props.cover, (source, _, onCleanup) => {
 }, { immediate: true });
 
 function draw(now: number): void {
-  frame = requestAnimationFrame(draw);
   if (document.hidden) {
     fpsLast = 0;
     fpsSpan = 0;
@@ -231,7 +231,7 @@ function draw(now: number): void {
   const height = target.clientHeight;
   if (!width || !height) return;
   const started = performance.now();
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+  const ratio = themePixelRatio(width, height, isMobile);
   if (target.width !== Math.round(width * ratio) || target.height !== Math.round(height * ratio)) {
     target.width = Math.round(width * ratio);
     target.height = Math.round(height * ratio);
@@ -499,12 +499,14 @@ function restoreRenderer(): void {
   if (surfaceCanvas.value) renderer = createRippleRenderer(surfaceCanvas.value);
 }
 
+const loop = useThemeLoop(draw, { isBackground: () => props.backgroundOnly });
+
 onMounted(() => {
   restoreRenderer();
-  frame = requestAnimationFrame(draw);
+  loop.start();
 });
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frame);
+  loop.stop();
   renderer?.dispose();
 });
 </script>

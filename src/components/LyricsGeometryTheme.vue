@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { isMobile } from '../lib/platform';
+import { themePixelRatio, useThemeLoop } from '../lib/themeAnimation';
 
 interface Line { text: string; time: number }
 const props = defineProps<{
@@ -31,7 +33,6 @@ function seekCanvasLyric(event: MouseEvent): void {
   const y = event.clientY - rect.top;
   if (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) emit('seek', hit.time);
 }
-let frame = 0;
 let lastFrame = 0;
 let elapsed = 0;
 let staticRendered = false;
@@ -621,7 +622,6 @@ function drawFrame(ctx: CanvasRenderingContext2D, width: number, height: number)
 }
 
 function draw(now: number): void {
-  frame = requestAnimationFrame(draw);
   const element = canvas.value;
   const ctx = element?.getContext('2d');
   if (!element || !ctx) return;
@@ -631,7 +631,7 @@ function draw(now: number): void {
   const delta = lastFrame ? Math.min(80, now - lastFrame) : 0;
   lastFrame = now;
   if (!reducedMotion.matches) elapsed += delta / 1000;
-  const ratio = Math.min(window.devicePixelRatio || 1, width < 900 ? 1 : 1.4);
+  const ratio = themePixelRatio(width, height, isMobile);
   const pixelWidth = Math.round(width * ratio);
   const pixelHeight = Math.round(height * ratio);
   const resized = element.width !== pixelWidth || element.height !== pixelHeight;
@@ -706,12 +706,14 @@ function draw(now: number): void {
   staticRendered = true;
 }
 
+const loop = useThemeLoop(draw, { isBackground: () => props.backgroundOnly });
+
 onMounted(() => {
-  frame = requestAnimationFrame(draw);
+  loop.start();
 });
 
 onBeforeUnmount(() => {
-  cancelAnimationFrame(frame);
+  loop.stop();
 });
 </script>
 
