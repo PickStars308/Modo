@@ -19,6 +19,7 @@ import LyricsBlobTheme from '../components/LyricsBlobTheme.vue';
 import LyricsContourTheme from '../components/LyricsContourTheme.vue';
 import LyricsWisteriaTheme from '../components/LyricsWisteriaTheme.vue';
 import SnowWriting from '../components/SnowWriting.vue';
+import LyricsStarVortexTheme from '../components/LyricsStarVortexTheme.vue';
 
 const themes = {
   ripple: LyricsRippleTheme,
@@ -42,6 +43,7 @@ const themes = {
   contour: LyricsContourTheme,
   wisteria: LyricsWisteriaTheme,
   'snow-writing': SnowWriting,
+  'star-vortex': LyricsStarVortexTheme,
 } as const;
 
 export function resolveLyricTheme(id: string) {

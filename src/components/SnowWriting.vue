@@ -105,10 +105,7 @@ const initCanvas = () => {
   const nextWidth = containerRef.value.clientWidth;
   const nextHeight = containerRef.value.clientHeight;
   if (!nextWidth || !nextHeight) return;
-  // A high-DPR phone would otherwise allocate 9× the pixels of the CSS box, which is what
-  // made this theme hot: the snow is soft, so a capped ratio looks identical and costs a
-  // fraction of the fill rate.
-  const nextRatio = themePixelRatio(nextWidth, nextHeight, isMobile);
+        const nextRatio = themePixelRatio(nextWidth, nextHeight, isMobile);
   if (nextWidth === width && nextHeight === height && nextRatio === ratio && groundCtx) return;
 
   width = nextWidth;
@@ -612,8 +609,6 @@ const handleResize = () => {
   }
 };
 
-// The loop pauses with the window and drops to 30fps while the scene is only the app
-// backdrop; the snow drifts slowly enough that neither is noticeable.
 const loop = useThemeLoop(animate, { isBackground: () => props.backgroundOnly });
 
 onMounted(() => {

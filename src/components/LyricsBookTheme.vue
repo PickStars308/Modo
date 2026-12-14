@@ -288,8 +288,7 @@ async function updateTarget(force = false): Promise<void> {
   const wholeLineFits = lineBottom - lineTop <= body.clientHeight;
   const top = wholeLineFits ? lineTop : y - char.offsetHeight / 2 - bodyTop;
   const bottom = wholeLineFits ? lineBottom : y + char.offsetHeight / 2 - bodyTop;
-  // Reveal the line, or the active row of a line taller than the page.
-  body.scrollTop = clamp(body.scrollTop, Math.ceil(bottom - body.clientHeight), Math.floor(top));
+    body.scrollTop = clamp(body.scrollTop, Math.ceil(bottom - body.clientHeight), Math.floor(top));
   const visibleY = y - body.scrollTop;
   const scale = focusScale.value;
   targetX = -(x - book.offsetWidth / 2) * scale;

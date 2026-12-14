@@ -410,9 +410,6 @@ pub async fn login_status(state: State<'_, LoginState>) -> Result<Session, Strin
     })
 }
 
-/// 网易云的字段类型并不稳定：`specialType`、`creator.userId` 都出现过数字与字符串两种形态。
-/// 只认 `as_u64` 会让「我喜欢的音乐」这一条直接消失（`specialType` 读成 0 → 不当成喜欢），
-/// 表现为「点了喜欢、列表里却没有这个歌单」。
 fn loose_u64(value: Option<&Value>) -> Option<u64> {
     match value? {
         Value::Number(number) => number.as_u64(),
@@ -619,11 +616,6 @@ pub async fn liked_tracks(state: State<'_, LoginState>, uid: u64) -> Result<Vec<
         .cloned()
         .unwrap_or_default();
     if ids.is_empty() {
-        // 把状态码和原文打到终端：能直接区分「接口不认路径」和「账号确实没有红心」。
-        eprintln!(
-            "[MODO] 红心列表为空（uid={uid}）：{}",
-            serde_json::to_string(&body).unwrap_or_else(|_| "<无法序列化>".into())
-        );
         return Ok(Vec::new());
     }
     // 之前只取前 100 首，喜欢超过 100 首就会丢歌；改成按批取全部。

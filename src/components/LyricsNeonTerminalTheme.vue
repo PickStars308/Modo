@@ -189,7 +189,7 @@ watch(() => props.cover, (source, _, onCleanup) => {
   const image = new Image();
   image.onload = () => {
     let outline: CoverOutline | undefined;
-    try { outline = makeCoverOutline(image); } catch { /* Pixel access may be unavailable for remote artwork. */ }
+    try { outline = makeCoverOutline(image); } catch {  }
     art.value = { source, outline, size: `${image.naturalWidth} × ${image.naturalHeight}` };
     phase.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'ready' : 'rendering';
   };

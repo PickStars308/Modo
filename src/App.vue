@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { liquidGlass as vLiquidGlass } from './lib/liquidGlassSurface';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onErrorCaptured, onMounted, ref, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { useRoute, useRouter } from 'vue-router';
 import FpsDebug from './components/FpsDebug.vue';
@@ -16,6 +16,20 @@ import { isWindowFullscreen, isWindowMaximized, onWindowResized, toggleFullscree
 
 const HELLO_GRADIENT = ['#ff6b6b', '#ffb86b', '#ffe066', '#7bd88f', '#5aa9e6', '#b388eb'];
 
+const viewKey = ref(0);
+let lastRecovery = 0;
+onErrorCaptured((error) => {
+  const message = String((error as Error)?.message ?? '');
+  const patchBroken = message.includes('__vnode') || message.includes('_enterCb');
+  if (!patchBroken) return;
+  const now = Date.now();
+  if (now - lastRecovery < 2000) return false;
+  lastRecovery = now;
+  viewKey.value += 1;
+  console.warn('[MODO] 补丁时序异常，已重新挂载当前页面：', message);
+  return false;
+});
+
 const route = useRoute();
 const router = useRouter();
 
@@ -26,8 +40,6 @@ const titleVisible = ref(false);
 let titleTimer: number | undefined;
 let sessionRenewalTimer: number | undefined;
 const desktop = computed(() => !isMobile);
-// Fullscreen covers the screen edge to edge, so the window rounding has to go too:
-// otherwise the desktop shows through the corners.
 const squareCorners = computed(() => isMobile || maximized.value || fullscreen.value);
 watch(squareCorners, (square) => {
   document.documentElement.style.setProperty('--window-radius', square ? '0px' : '30px');
@@ -157,16 +169,7 @@ const slideEnter = (el: Element, done: () => void) =>
     done,
   );
 
-const slideLeave = (el: Element, done: () => void) =>
-  animate(
-    el,
-    [
-      { opacity: 1, transform: 'translateX(0)' },
-      { opacity: 0, transform: 'translateX(-28px)' },
-    ],
-    { duration: 200, easing: 'ease' },
-    done,
-  );
+const slideLeave = (_el: Element, done: () => void) => done();
 
 const enterShell = (el: Element, done: () => void) =>
   animate(
@@ -183,16 +186,13 @@ const enterShell = (el: Element, done: () => void) =>
 async function onFullscreenKey(event: KeyboardEvent): Promise<void> {
   if (event.key !== 'F11') return;
   event.preventDefault();
-  // Holding F11 auto-repeats; ignore repeats so the state does not flip repeatedly.
-  if (event.repeat) return;
+    if (event.repeat) return;
   await toggleAppFullscreen();
 }
 
 async function toggleAppFullscreen(): Promise<void> {
   fullscreen.value = await toggleFullscreenWindow();
-  // Re-read both flags: the OS settles asynchronously, and a stale `maximized`
-  // would keep the window radius at 0 (square corners) and freeze the buttons.
-  const sync = async () => {
+      const sync = async () => {
     fullscreen.value = await isWindowFullscreen();
     maximized.value = await isWindowMaximized();
   };
@@ -277,9 +277,9 @@ onBeforeUnmount(() => {
           </aside>
           <main class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
             <RouterView v-slot="{ Component, route: current }">
-              <Transition :css="false" mode="out-in" @enter="slideEnter" @leave="slideLeave">
+              <Transition :css="false" @enter="slideEnter" @leave="slideLeave">
                 <KeepAlive :include="['HomeView']">
-                  <component :is="Component" :key="current.path" />
+                  <component :is="Component" :key="`${current.path}:${viewKey}`" />
                 </KeepAlive>
               </Transition>
             </RouterView>
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .app-shell {
   border-radius: var(--window-radius, 30px);
-  /* Clip viewport-fixed scene layers even when the player controls are hidden. */
+  
   clip-path: inset(0 round var(--window-radius, 30px));
 }
 
@@ -351,10 +351,11 @@ onBeforeUnmount(() => {
 }
 
 /* The console is small so its glass needs no blur; the settings panel is large and
-   its content would sit on top of the page text behind it, so a light blur keeps it
-   readable while the border/shadow/optics stay identical to the player console. */
+   its content would sit on top of the page text behind it. 6px left the cover art
+   recognisable through the panel, so it frosts as deeply as the phone build and the
+   border/shadow/optics stay identical to the player console. */
 .settings-panel.has-optics {
-  backdrop-filter: blur(6px) saturate(1.4) var(--glass-filter);
+  backdrop-filter: blur(18px) saturate(1.4) var(--glass-filter);
 }
 
 /* On phones the panel is nearly full-screen over the cover wall, so the frosted
@@ -366,8 +367,10 @@ onBeforeUnmount(() => {
   /* Android WebView has no SVG backdrop filter, so the panel is a flat surface
      there; give it a deeper blur so the list stays readable. */
   .settings-panel.liquid-glass-flat {
-    backdrop-filter: blur(24px) saturate(1.2);
-    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    backdrop-filter: blur(34px) saturate(1.25);
+    -webkit-backdrop-filter: blur(34px) saturate(1.25);
+    
+    background-color: rgb(14 15 18 / 82%);
   }
 }
 

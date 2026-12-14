@@ -2,6 +2,7 @@
 import { fpsDebugEnabled } from '../lib/fpsDebug';
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import PlatformIcon from '../components/PlatformIcon.vue';
+import CreditsCloud from '../components/CreditsCloud.vue';
 import { qualitiesFor, qualityIdFor, setQualityFor } from '../lib/quality';
 import {
   SHORTCUT_ITEMS,
@@ -17,7 +18,7 @@ import { easterEggEnabled } from '../lib/easterEgg';
 import { desktopWallpaperEnabled, desktopWallpaperSupported } from '../lib/desktopWallpaper';
 import { syncGlobalShortcuts } from '../lib/globalShortcuts';
 import { isMobile } from '../lib/platform';
-import { localeMode, pick, t, type LocaleMode } from '../lib/i18n';
+import { localeMode, t, type LocaleMode } from '../lib/i18n';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import {
   fetchSession,
@@ -115,11 +116,25 @@ const CREDITS: { name: string; zh: string; en: string; url: string }[] = [
   { name: 'PickStars', zh: '项目发起与维护', en: 'Project author and maintainer', url: 'https://github.com/PickStars308/Modo' },
   { name: '幸せ.', zh: '', en: '', url: '' },
   { name: '进化路上的贞老师', zh: '', en: '', url: '' },
+  { name: '循环', zh: '', en: '', url: '' },
 ];
 
 function openCredit(url: string): void {
+  if (!url) return;
   void openUrl(url);
 }
+
+/** 鸣谢页 3D 词云用的词：颜色与权重照搬设计稿，字号按基准字号的倍数给。 */
+const CREDIT_COLORS = ['#5eead4', '#f9a8d4', '#a5b4fc', '#fcd34d', '#93c5fd'];
+const creditWords = computed(() =>
+  CREDITS.map((item, index) => ({
+    text: item.name,
+    url: item.url,
+    color: CREDIT_COLORS[index % CREDIT_COLORS.length],
+    weight: [5, 4, 1.5, 4][index] ?? 2,
+    scale: [1, 0.92, 0.7, 0.9][index] ?? 0.8,
+  })),
+);
 
 function languageChoices(): { mode: LocaleMode; label: string }[] {
   return [
@@ -134,8 +149,7 @@ async function openTranslationGuide(): Promise<void> {
   try {
     await openUrl(TRANSLATE_URL);
   } catch {
-    // Opening the browser is best-effort.
-  }
+      }
 }
 
 const availableSections = sections.filter(section => !isMobile || section.id !== 'shortcuts');
@@ -475,23 +489,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div v-else-if="section.id === 'credits'" class="flex flex-col gap-[14px]">
-            <p class="m-0 text-xs opacity-65 group-[.settings-compact]:text-[10px]">{{ t('credits.intro') }}</p>
-            <div class="flex flex-col">
-              <button v-for="item in CREDITS" :key="item.name" type="button"
-                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-1.5 py-[7px] text-left text-inherit hover:bg-white/5"
-                @click="openCredit(item.url)">
-                <span class="flex min-w-0 flex-col">
-                  <span class="text-[13px] font-semibold group-[.settings-compact]:text-[11px]">{{ item.name }}</span>
-                  <span class="mt-[3px] text-xs opacity-65 group-[.settings-compact]:text-[10px]">{{ pick(item.zh,
-                    item.en)
-                  }}</span>
-                </span>
-                <svg class="h-3.5 w-3.5 flex-none fill-none stroke-current [stroke-width:1.6]" viewBox="0 0 24 24"
-                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7 17 17 7M9 7h8v8" />
-                </svg>
-              </button>
-            </div>
+
+            <CreditsCloud :words="creditWords" @open="openCredit" />
+
             <p class="m-0 border-t border-white/10 pt-[14px] text-xs opacity-65 group-[.settings-compact]:text-[10px]">
               {{
                 t('credits.legal') }}</p>

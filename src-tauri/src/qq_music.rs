@@ -37,10 +37,7 @@ pub struct QqMusicState {
 }
 
 fn create_device() -> Device {
-    // 这条链路声明的是 Android 版 QQ 音乐，机型/系统必须保持客机身份；
-    // 但设备号应当由本机硬件标识派生，保证同一台机器始终是同一个设备，
-    // 而不是每次启动都换一个新设备。
-    Device {
+                Device {
         fingerprint: format!(
             "xiaomi/iarim/sagit:10/eomam.200122.001/{}:user/release-keys",
             crate::machine::device_digits(7)

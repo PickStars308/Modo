@@ -43,8 +43,7 @@ fn desktop_layer() -> Result<DesktopLayer, String> {
         if progman.is_null() {
             return Err("找不到 Windows 桌面，请确认资源管理器正在运行。".into());
         }
-        // Explorer exposes two desktop layouts. Ask it to prepare the layer behind the icons.
-        SendMessageTimeoutW(progman, 0x052c, 0xD, 1, SMTO_ABORTIFHUNG, 1000, null_mut());
+                SendMessageTimeoutW(progman, 0x052c, 0xD, 1, SMTO_ABORTIFHUNG, 1000, null_mut());
         let raised = GetWindowLongPtrW(progman, GWL_EXSTYLE) as u32 & WS_EX_NOREDIRECTIONBITMAP != 0;
         if raised {
             let icons = FindWindowExW(progman, null_mut(), w!("SHELLDLL_DefView"), null_mut());

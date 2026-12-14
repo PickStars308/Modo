@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import SideDrawer from './SideDrawer.vue';
 import LyricGlowPalette from './LyricGlowPalette.vue';
 import RailNightCanvas from './RailNightCanvas.vue';
+import LyricsStarVortexTheme from './LyricsStarVortexTheme.vue';
 import {
   BACKGROUND_TRANSITIONS, randomBackgroundTransition, backgroundTransition,
   FLOW_LYRIC_STYLES, flowLyricStyle, setFlowLyricStyle,
@@ -28,6 +29,7 @@ const thumbnails: Record<string, string> = {
   'code-rain': 'dmy.png',
   'sword-lake': 'jh.png',
   'neon-terminal': 'zd.png',
+  'snow-writing': 'lxcw.png',
   'arc-weld': 'dhh.png',
   contour: 'bx.png',
 };
@@ -226,6 +228,7 @@ function updateBackgroundInterval(event: Event): void {
           :aria-pressed="lyricTheme === item.id" @click="chooseTheme(item.id)"
           @keydown.enter.prevent="chooseTheme(item.id)" @keydown.space.prevent="chooseTheme(item.id)">
           <RailNightCanvas v-if="item.id === 'rail'" class="theme-preview" preview />
+          <LyricsStarVortexTheme v-else-if="item.id === 'star-vortex'" class="theme-preview" preview />
           <img v-else class="theme-preview" :src="thumbnail(item.id)" alt="" />
           <span class="theme-caption">
             <span>{{ item.name }}</span>

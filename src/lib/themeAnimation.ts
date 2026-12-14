@@ -41,8 +41,7 @@ export function isLowPowerDevice(): boolean {
 
 /** Frames per second a theme may spend while it is actually on screen. */
 export function themeFrameBudget(): number {
-  // Desktops keep the full rate; only weak phones trade smoothness for battery.
-  return isMobile && isLowPowerDevice() ? 30 : 60;
+    return isMobile && isLowPowerDevice() ? 30 : 60;
 }
 
 /** Limit canvas backing pixels on mobile, especially high-DPR devices. */
@@ -93,8 +92,7 @@ export function useThemeLoop(step: (now: number) => void, options: ThemeLoopOpti
   const tick = (now: number) => {
     handle = 0;
     const target = options.isBackground?.() ? backgroundFps : fps;
-    // `-1` absorbs the sub-millisecond jitter of vsync timestamps.
-    if (lastFrame && now - lastFrame < 1000 / target - 1) {
+        if (lastFrame && now - lastFrame < 1000 / target - 1) {
       handle = requestAnimationFrame(tick);
       return;
     }

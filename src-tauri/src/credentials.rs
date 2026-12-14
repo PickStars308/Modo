@@ -126,8 +126,7 @@ fn migrate_legacy(dir: &PathBuf) {
     const FILES: [&str; 3] = ["credentials.vault", "kugou-session.json", "qqmusic-session.json"];
     let Some(new_base) = dir.parent() else { return };
     let Some(root) = new_base.parent() else { return };
-    // 旧标识的目录可能同时存在于 Local 与 Roaming 下，两边都尝试一次。
-    let mut candidates = vec![root.join("Local").join(LEGACY_ID)];
+        let mut candidates = vec![root.join("Local").join(LEGACY_ID)];
     if let Some(roaming) = std::env::var("APPDATA").ok().filter(|value| !value.is_empty()) {
         candidates.push(PathBuf::from(roaming).join(LEGACY_ID));
     }
@@ -145,8 +144,7 @@ fn migrate_legacy(dir: &PathBuf) {
             }
         }
     }
-    // 旧版酷狗会话写在 Local 下，而凭据目录在 Roaming，这里跨目录补一份。
-    let local_legacy = root.join("Local").join(LEGACY_ID);
+        let local_legacy = root.join("Local").join(LEGACY_ID);
     for name in ["kugou-session.json", "qqmusic-session.json"] {
         let source = local_legacy.join(name);
         let target = dir.join(name);

@@ -113,7 +113,6 @@ watchPostEffect(updateCamera);
             <p v-if="cue" class="weld-row m-0 text-center text-[clamp(42px,8.8vw,128px)] font-850 leading-[1.24] [overflow-wrap:anywhere]"
               :aria-label="cue.line.text">
               <span v-for="(bead, index) in cue.beads" :key="index" class="weld-letter relative"
-                v-memo="[cue.key, bead.strokes, bead.welded, bead.arc, bead.heat, bead.progress]"
                 :class="{ 'is-unwelded': !bead.welded, 'is-arcing': bead.arc, 'has-strokes': bead.strokes }"
                 :style="{ '--heat': bead.heat }" aria-hidden="true">
                 <WeldStrokeGlyph v-if="bead.strokes" :glyph="bead.strokes" :progress="bead.progress" :welded="bead.welded" />

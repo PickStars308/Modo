@@ -52,8 +52,7 @@ export async function toggleFullscreenWindow(): Promise<boolean> {
       if (wasMaximised && !isMaximised) await win.maximize();
       else if (!wasMaximised && isMaximised) await win.unmaximize();
     } catch {
-      // Best effort: the window is already out of fullscreen here.
-    }
+          }
   }
   return entering;
 }

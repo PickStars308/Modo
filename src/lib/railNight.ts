@@ -1,17 +1,13 @@
 export const railNight = {
   cameraDrop: 60,
-  cameraSwayX: 11, // 镜头左右晃动幅度，单位为场景像素
-  cameraSwayY: 5,  // 镜头上下晃动幅度
-  mountainHeight: 20,
+  cameraSwayX: 11,   cameraSwayY: 5,    mountainHeight: 20,
   farTrees: 310,
   nearTrees: 28,
   trainSpeed: 375,
   minCoaches: 10,
   maxCoaches: 20,
   fireworkPeriod: 5,
-  fireworksPerRound: 20, // 每轮随机发射的枚数，0 为关闭
-  sparksPerFirework: 52, // 每枚烟花炸开时的火花条数
-  launchTime: 1.5,
+  fireworksPerRound: 20,   sparksPerFirework: 52,   launchTime: 1.5,
   bloomTime: 2.3,
 };
 
@@ -54,8 +50,7 @@ function pine(c: Brush, x: number, y: number, size: number, color: string) {
 }
 
 export function createRailNightRenderer() {
-  // Stable placements keep the preview and the playback scene consistent.
-  let seed = 134;
+    let seed = 134;
   function random() {
     seed = seed * 16807 % 2147483647;
     return seed / 2147483647;
@@ -221,8 +216,7 @@ export function createRailNightRenderer() {
   return (c: Brush, time: number, cameraMotion = true) => {
     const swayX = cameraMotion ? Math.abs(cfg.cameraSwayX) : 0;
     const swayY = cameraMotion ? Math.abs(cfg.cameraSwayY) : 0;
-    // Keep enough of the scene beyond each edge to cover the full camera movement.
-    const scale = Math.max(c.canvas.width / (width - 2 * swayX), c.canvas.height / (height - 2 * swayY));
+        const scale = Math.max(c.canvas.width / (width - 2 * swayX), c.canvas.height / (height - 2 * swayY));
     const shiftX = Math.sin(time * 1.45) * swayX;
     const shiftY = Math.sin(time * 2.05) * swayY;
     c.setTransform(scale, 0, 0, scale,
@@ -232,8 +226,7 @@ export function createRailNightRenderer() {
     fireworks(c,time);
     c.drawImage(forest,0,0);
     const distance = time * cfg.trainSpeed;
-    // Start the next pass after the last coach and its wheels have cleared the frame.
-    while (distance - distanceAtEntry >= width + 258 + coachCount * coachSpacing) {
+        while (distance - distanceAtEntry >= width + 258 + coachCount * coachSpacing) {
       distanceAtEntry += width + 258 + coachCount * coachSpacing;
       coachCount = randomCoachCount();
     }

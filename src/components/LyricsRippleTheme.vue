@@ -56,7 +56,6 @@ let stars: Star[] = [];
 let starWidth = 0;
 let starHeight = 0;
 let gridColumns = 0;
-// Vertex order points outward on every face, including the underside.
 const tileFaces = [
   { vertices: [0, 1, 2, 3], light: 1 },
   { vertices: [5, 4, 7, 6], light: .45 },
@@ -375,8 +374,7 @@ function draw(now: number): void {
     context!.closePath();
     context!.fill();
   }
-  // Cache static geometry and noise; only depth changes with camera rotation.
-  if (gridColumns !== columns) {
+    if (gridColumns !== columns) {
     gridColumns = columns;
     cells = [];
     for (let row = 0; row < rows; row++) {
@@ -393,8 +391,7 @@ function draw(now: number): void {
       }
     }
   }
-  // Opaque ground hides stars beneath the circular surface.
-  polygon(Array.from({ length: 65 }, (_, index) => {
+    polygon(Array.from({ length: 65 }, (_, index) => {
     const angle = index / 64 * Math.PI * 2;
     return project(Math.cos(angle) * 12.5, 13 + Math.sin(angle) * 12.5, 0);
   }), '#0b0c0d');

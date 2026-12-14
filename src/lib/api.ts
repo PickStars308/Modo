@@ -46,7 +46,6 @@ export interface Playlist {
   chart?: boolean;
   rankCid?: number;
   qishuiId?: string;
-  /// 车机版 playlist/detail 需要的归属信息。
   ownerId?: string;
   kind?: number;
 }
@@ -165,17 +164,14 @@ export async function fetchTracks(id: number): Promise<Track[]> {
   }
 }
 
-/// 网易云「我喜欢的音乐」：走 `/api/likelist` 取 id 列表再批量取详情。
 export async function fetchLikedTracks(uid: number): Promise<Track[]> {
   return await invoke<Track[]>('liked_tracks', { uid });
 }
 
-/// 网易云红心 / 取消红心。返回操作后的状态，失败会抛错以便上层提示。
 export async function likeTrack(id: number, like: boolean): Promise<boolean> {
   return await invoke<boolean>('like_track', { id, like });
 }
 
-/// 收藏歌曲到指定歌单（或从歌单移除）。与红心是两套不同接口。
 export async function editPlaylistTracks(playlistId: number, trackId: number, remove = false): Promise<boolean> {
   return await invoke<boolean>('playlist_tracks_edit', { playlistId, trackId, remove });
 }
@@ -504,8 +500,6 @@ export async function qishuiQrCheck(): Promise<
   return qishuiAuthCall('check');
 }
 
-/// 车机版扫码登录。比 PC 版多产出 ticket-guard 凭证，从而解锁
-/// 「最近播放」等 `open.douyin.com/api/luna/v1/platform/*` 接口。
 export async function qishuiCarQr(): Promise<{ token: string; image: string }> {
   return await invoke('qishui_car_login_start');
 }
@@ -559,13 +553,11 @@ export async function qishuiTracks(playlistId: string, ownerId?: string, kind?: 
   }
 }
 
-/// 「最近播放」走车机开放接口，需要车机登录凭证（过期会抛错，让上层提示真正的原因）。
 export async function qishuiRecentPlayed(): Promise<Track[]> {
   const data = await invoke<{ tracks: Track[] }>('qishui_recent_played');
   return (data.tracks ?? []).map((track) => ({ ...track, source: 'qishui' as const }));
 }
 
-/// 车机版歌单曲目（`open.douyin.com/…/playlist/detail/`）。
 export async function qishuiCarPlaylistTracks(playlistId: string, ownerId?: string, kind?: number): Promise<Track[]> {
   const data = await invoke<{ tracks: Track[] }>('qishui_car_playlist_tracks', { playlistId, ownerId, kind });
   return (data.tracks ?? []).map((track) => ({ ...track, source: 'qishui' as const }));
@@ -632,12 +624,7 @@ export async function kugouLogout(): Promise<void> {
   }
 }
 
-/// QQ 音乐 APE 无损档。
 ///
-/// `qq_music_ape` 只返回同源媒体地址（`/media/ape/<mid>`，由 Go 侧下载并缓存），
-/// 真正的解码发生在前端：wasm 版 `oxideav-ape` 在 worker 里把 APE 解成整首 WAV
-/// blob，因此可以播放完整曲目并自由拖动进度。任何一步失败都返回空串，调用方会
-/// 回退到 FLAC / 320。
 export async function qqMusicApe(mid: string): Promise<string> {
   try {
     const source = await invoke<string>('qq_music_ape', { mid });

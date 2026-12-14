@@ -1,4 +1,3 @@
-// Each group is one pen stroke in a 100-unit, top-down lettering grid.
 const letters: Record<string, string> = {
   A: '18,79 50,19 82,79|32,57 68,57',
   B: '24,19 24,79|24,19 59,19 72,26 72,40 58,48 24,48|58,48 76,56 76,70 63,79 24,79',

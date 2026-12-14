@@ -28,8 +28,7 @@ abstract class BuildTask : DefaultTask() {
             runTauriCli(executable)
         } catch (e: Exception) {
             if (Os.isFamily(Os.FAMILY_WINDOWS)) {
-                // Try different Windows-specific extensions
-                val fallbacks = listOf(
+                                val fallbacks = listOf(
                     "$executable.exe",
                     "$executable.cmd",
                     "$executable.bat",

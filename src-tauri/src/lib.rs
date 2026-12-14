@@ -169,11 +169,9 @@ pub fn run() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     prepare_webview_data_dir();
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
-    // 必须在其它插件之前注册：单实例回调在应用启动时最先执行。
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        // 第二个实例把参数交给第一个实例后立即退出，这里把已有窗口拉到前台。
-        if let Some(window) = app.get_webview_window("main") {
+                if let Some(window) = app.get_webview_window("main") {
             let _ = window.show();
             let _ = window.unminimize();
             let _ = window.set_focus();
@@ -191,20 +189,11 @@ pub fn run() {
             let _ = (window, event);
         })
         .setup(|app| {
-            // Windows: the window is created here (not from the config) so the WebView2
-            // profile lives in its own folder. The legacy Wails build uses the same
-            // identifier and therefore the same default WebView2 profile; sharing it
-            // makes the second process fail with 0x800700AA ("resource in use").
-            #[cfg(windows)]
+                                                            #[cfg(windows)]
             {
                 use tauri::{WebviewUrl, WebviewWindowBuilder};
                 if app.get_webview_window("main").is_none() {
-                    // The legacy Wails build shares this identifier, so the WebView2 profile
-                    // is moved to its own folder when that folder is actually usable. Both
-                    // the directory creation and a write probe are checked: a profile left
-                    // behind by an elevated run denies access to a normal user, which used
-                    // to abort the whole setup hook with "Access is denied (os error 5)".
-                    let base = app
+                                                                                                                        let base = app
                         .path()
                         .app_local_data_dir()
                         .ok()
@@ -231,9 +220,7 @@ pub fn run() {
                                 .title("MODO")
                                 .inner_size(1180.0, 760.0)
                                 .min_inner_size(720.0, 520.0)
-                                // 窗口由代码创建（配置里 create:false），所以 tauri.windows.conf.json
-                                // 的 center: true 不会生效，这里必须显式居中。
-                                .center()
+                                                                                                .center()
                                 .resizable(true)
                                 .decorations(false)
                                 .transparent(true)
@@ -246,10 +233,7 @@ pub fn run() {
                     if let Err(error) = build_window(data_dir) {
                         eprintln!("[MODO] 独立 WebView2 目录不可用（{error}），改用默认目录重试");
                         if let Err(error) = build_window(None) {
-                            // WebView2 refuses the profile when another process still owns it
-                            // (usually msedgewebview2.exe left behind by an earlier run), so
-                            // report what to do instead of dying with a bare panic.
-                            eprintln!(
+                                                                                                                eprintln!(
                                 "[MODO] 无法创建窗口：{error}\n\
                                  [MODO] 常见原因：还有旧的 MODO / msedgewebview2.exe 进程占着 WebView2 配置目录。\n\
                                  [MODO] 处理办法（管理员权限的 PowerShell）：\n\

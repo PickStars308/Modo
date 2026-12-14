@@ -43,9 +43,7 @@ pub async fn open_floating_player(app: AppHandle) -> Result<(), String> {
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .visible(true);
-    // 无边框 / 透明 / 置顶 / 跳过任务栏这些是桌面专属 API：Tauri 在 Android/iOS
-    // 上根本没有这些方法，直接链式调用会报 E0599。
-    #[cfg(desktop)]
+            #[cfg(desktop)]
     {
         builder = builder
             .decorations(false)

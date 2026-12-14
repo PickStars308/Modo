@@ -17,10 +17,7 @@ export const liquidGlass: ObjectDirective<HTMLElement, boolean | undefined> = {
   mounted(surface, binding) {
     if (binding.value === false) return;
     surface.classList.add('liquid-glass-optical');
-    // No SVG refraction here (Android WebView, Safari, Firefox). Mark the surface
-    // so CSS still frosts it with a plain blur; otherwise it would be a bare
-    // translucent tint and the panel would look fully transparent.
-    if (isMobile || !/Chrom(e|ium)\//.test(navigator.userAgent) ||
+                if (isMobile || !/Chrom(e|ium)\//.test(navigator.userAgent) ||
         !CSS.supports('backdrop-filter', 'url("#modo-glass")')) {
       surface.classList.add('liquid-glass-flat');
       return;
@@ -33,8 +30,7 @@ export const liquidGlass: ObjectDirective<HTMLElement, boolean | undefined> = {
       document.body.append(bank);
     }
     const id = `modo-liquid-glass-${++nextFilter}`;
-    // Surfaces opt into the magnifier pass with data-glass-zoom.
-    const withZoom = surface.hasAttribute('data-glass-zoom');
+        const withZoom = surface.hasAttribute('data-glass-zoom');
     const filter = svgNode('filter', {
       id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: '0', y: '0', 'color-interpolation-filters': 'sRGB',
     });

@@ -23,8 +23,7 @@ impl QqCatalogState {
     }
 
     fn comm() -> Value {
-        // 设备号由本机硬件标识派生，保证 QQ 音乐各接口拿到同一台设备身份。
-        let open_udid = crate::machine::device_hex(32);
+                let open_udid = crate::machine::device_hex(32);
         let android_id = crate::machine::device_hex(16);
         let mut comm = Map::new();
         comm.insert("ct".into(), json!(11));

@@ -61,8 +61,7 @@ function bind(element: unknown, index: number): void {
 
 function turnGeometry(index: number, previous: Pose, size: { width: number; height: number }) {
   const direction = index === 1 ? -1 : 1;
-  // The third block turns the accumulated scene around its top-left corner.
-  const topLeft = index === 3;
+    const topLeft = index === 3;
   return {
     direction,
     pivot: {
@@ -75,7 +74,6 @@ function turnGeometry(index: number, previous: Pose, size: { width: number; heig
   };
 }
 
-// Continue accumulating turns after the introductory counterclockwise turn.
 const layouts = computed(() => {
   const stages: Pose[][] = [];
   let poses: Pose[] = [];

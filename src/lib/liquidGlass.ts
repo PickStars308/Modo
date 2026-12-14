@@ -27,8 +27,7 @@ export function glassMaps(width: number, height: number, radius: number, withZoo
   const thickness = bezel * 1.58;
   const maxShift = Math.max(1, Math.min(64, bezel * 1.35));
   const offsets = Array.from({ length: samples + 1 }, (_, index) => {
-    // A convex fourth-root profile reaches the flat interior with zero slope.
-    const u = Math.max(.005, index / samples);
+        const u = Math.max(.005, index / samples);
     const slope = (1 - u) ** 3 / Math.pow(1 - (1 - u) ** 4, .75);
     const incident = Math.atan(slope * thickness / bezel);
     const refracted = Math.asin(Math.sin(incident) / 1.5);
@@ -76,10 +75,7 @@ export function glassMaps(width: number, height: number, radius: number, withZoo
   let zoomUrl: string | undefined;
   let zoomScale: number | undefined;
   if (withZoom) {
-    // Second displacement map: a radial "magnifier" that pulls each sample toward
-    // the centre, so the backdrop behind the panel appears enlarged. The edge map
-    // bends light at the bezel, this one changes magnification across the surface.
-    const magnification = 1.16;
+                const magnification = 1.16;
     const pull = 1 - 1 / magnification;
     const maxRadius = Math.hypot(halfWidth, halfHeight);
     const zoom = ctx.createImageData(surface.width, surface.height);

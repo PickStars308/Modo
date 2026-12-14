@@ -1087,8 +1087,7 @@ pub async fn kugou_set_track_liked(
         .header(reqwest::header::USER_AGENT, "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(body);
-    // Adding already addresses the service in the path; deleting uses the service header.
-    if !liked {
+        if !liked {
         request = request.header("x-router", "cloudlist.service.kugou.com");
     }
     let response: Value = request.send().await.map_err(|error| error.without_url().to_string())?
@@ -1097,8 +1096,7 @@ pub async fn kugou_set_track_liked(
     if response["status"].as_i64() != Some(1) {
         return Err("酷狗未确认红心操作".into());
     }
-    // The cloud list may lag behind the write acknowledgement. Retry reads only.
-    for delay in [0, 300, 650, 1_100] {
+        for delay in [0, 300, 650, 1_100] {
         if delay > 0 {
             tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_millis(delay)))
                 .await.map_err(|_| "酷狗喜欢列表确认中断")?;

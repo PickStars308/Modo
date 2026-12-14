@@ -69,8 +69,7 @@ function projectLyrics(): void {
   const element = lyricPlane.value;
   if (!element || !sceneWidth) return;
   const distance = sceneWidth / (2 * COVER_PERSPECTIVE);
-  // CSS points Y down; the particle renderer points Y up.
-  const transform = `perspective(${distance}px) rotateX(${-pose.pitch}rad) rotateY(${pose.yaw}rad)`;
+    const transform = `perspective(${distance}px) rotateX(${-pose.pitch}rad) rotateY(${pose.yaw}rad)`;
   if (element.style.transform !== transform) element.style.transform = transform;
   const width = `${sceneWidth}px`;
   if (element.style.getPropertyValue('--lyric-scene-width') !== width) {
@@ -190,9 +189,7 @@ function clickLyric(event: MouseEvent): void {
   const time = Number(lyric?.dataset.coverLyricTime);
   if (!Number.isFinite(time)) return;
   window.clearTimeout(seekTimer);
-  // Keyboard activation is immediate. A pointer click waits for a double-click
-  // so resetting the camera cannot also restart the selected lyric.
-  if (event.detail === 0) emit('seek', time);
+      if (event.detail === 0) emit('seek', time);
   else seekTimer = window.setTimeout(() => {
     if (!props.backgroundOnly) emit('seek', time);
   }, doubleClickDelay);
@@ -379,7 +376,7 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 
-/* The per-line 3D transform animates the slot changes. */
+
 .cover-lyrics .cover-line-move { transition: none !important; }
 
 .cover-lyrics .is-current {

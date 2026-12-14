@@ -142,8 +142,6 @@ function audioLevel(): number {
   return count ? Math.min(1, sum / count / 190) : 0;
 }
 
-/// 点阵 pattern 缓存：颜色是常量，只有 DOMMatrix 每帧变，
-/// 之前每帧重建 pattern 会平白增加分配与光栅化开销。
 const dotPatterns = new Map<string, CanvasPattern | null>();
 let patternsInvalid = true;
 
@@ -639,8 +637,7 @@ function draw(now: number): void {
   if (resized) {
     element.width = pixelWidth;
     element.height = pixelHeight;
-    // 画布尺寸变了，缓存的 pattern 必须重建。
-    patternsInvalid = true;
+        patternsInvalid = true;
   }
   const lineText = props.lines[props.active]?.text.trim() ?? '';
   if (panelLine !== props.active) {

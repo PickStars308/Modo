@@ -38,8 +38,7 @@ function flow(element: Element, done: () => void, entering: boolean) {
     const ease = t * t * (3 - 2 * t);
     diffusion = from + (target - from) * ease;
     const d = diffusion;
-    // Large currents pull whole strokes while fine eddies curl the thinning edges.
-    current.value?.setAttribute('scale', String(155 * d));
+        current.value?.setAttribute('scale', String(155 * d));
     eddies.value?.setAttribute('scale', String(37 * d * d));
     bleed.value?.setAttribute('stdDeviation', String(.55 + 3.2 * d));
     fringe.value?.setAttribute('scale', String(8 + 106 * d));

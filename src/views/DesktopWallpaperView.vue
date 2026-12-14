@@ -40,8 +40,7 @@ watch(() => content.value?.backgroundRevision, async (revision, _, onCleanup) =>
     const sources = await readCustomBackground();
     if (!stale) sceneBackgrounds.value = sources;
   } catch {
-    // The current theme remains usable if the saved file cannot be read.
-  }
+      }
 });
 watch(sceneBackground, () => {
   if (!sceneBackgroundEffect.value) backgroundMedia.value = undefined;
@@ -88,8 +87,7 @@ onMounted(() => {
       if (!spectrum.length) analyser.value = null;
       else if (analyser.value?.frequencyBinCount !== spectrum.length ||
           analyser.value.context.sampleRate !== data.sampleRate) {
-        // The visualizations only need byte-frequency samples and the FFT configuration.
-        analyser.value = {
+                analyser.value = {
           frequencyBinCount: spectrum.length,
           fftSize: spectrum.length * 2,
           context: { sampleRate: data.sampleRate },

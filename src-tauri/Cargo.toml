@@ -1,6 +1,6 @@
 [package]
 name = "modo"
-version = "1.0.0"
+version = "1.0.0-beta.1"
 description = "MODO 本地音乐播放器"
 authors = ["PickStars"]
 license = "AGPL-3.0-only"

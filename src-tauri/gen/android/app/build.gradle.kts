@@ -15,8 +15,6 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// Optional release signing: create src-tauri/gen/android/keystore.properties to enable it.
-// The file is gitignored, so release builds stay unsigned when it is absent.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {

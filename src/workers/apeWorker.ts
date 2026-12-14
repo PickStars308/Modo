@@ -1,9 +1,4 @@
-// Web worker that downloads and decodes APE streams off the main thread.
 //
-// A four-minute lossless track costs ~2 s of `wasm` decode plus ~40 MB of PCM,
-// which would visibly freeze the player if it ran on the UI thread. The worker
-// fetches the bytes from the Go media endpoint, decodes them, assembles a WAV
-// and transfers the buffer back with zero copy.
 import { decodeApeToWav } from '../lib/apeWasm';
 
 /** Request sent to the worker. */
@@ -71,8 +66,7 @@ async function run(job: ApeWorkerJob): Promise<void> {
       channels: decoded.channels,
       bits: decoded.bits,
     };
-    // Transfer ownership so the 40 MB buffer is not copied.
-    scope.postMessage(reply, [decoded.wav]);
+        scope.postMessage(reply, [decoded.wav]);
   } catch (error) {
     const reply: ApeWorkerFailure = { id: job.id, ok: false, error: reason(error) };
     scope.postMessage(reply);

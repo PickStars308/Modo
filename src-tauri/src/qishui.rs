@@ -1836,7 +1836,6 @@ async fn read_json_labeled(response: reqwest::Response, label: &str) -> Result<V
 }
 
 
-/// 车机的歌手列表在 `related_info.artist_links[].name`。
 fn artist_links_of(value: &Value) -> Option<String> {
     let names: Vec<String> = value
         .pointer("/related_info/artist_links")

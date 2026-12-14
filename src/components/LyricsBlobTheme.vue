@@ -35,8 +35,7 @@ const litCount = computed(() => {
 
 function reshape(): void {
   if (document.hidden || reduceMotion.matches) return;
-  // Give each shape its own phase in the original 2.1 s morph cycle.
-  const selector = shapeSelectors[shapeIndex++ % shapeSelectors.length];
+    const selector = shapeSelectors[shapeIndex++ % shapeSelectors.length];
   if (props.backgroundOnly && !selector.startsWith('.blob')) return;
   const shape = stage.value?.querySelector<HTMLElement>(selector);
   if (!shape || shape.closest('[data-custom-lyric-background] .theme-native-background')) return;
@@ -86,7 +85,6 @@ watchPostEffect(onCleanup => {
               <span class="phrase-echo echo-amber absolute inset-0">{{ row.line.text }}</span>
               <span class="phrase-echo echo-green absolute inset-0">{{ row.line.text }}</span>
               <span class="lyric-glow-line relative"><span v-for="(glyph, index) in glyphs" :key="index"
-                v-memo="[row.index, row.line.time, row.line.text, glyph, index < litCount]"
                 class="lyric-glow-glyph" :class="{ lit: index < litCount }">{{ glyph }}</span></span>
             </span>
           </template>
@@ -214,7 +212,7 @@ watchPostEffect(onCleanup => {
 }
 .phrase-enter-from { --enter-shift: 18px; opacity: 0; }
 .phrase-leave-to { --enter-shift: -18px; opacity: 0; }
-/* Slot transforms provide the movement without Vue's layout compensation. */
+
 .phrase-move { transition: none !important; }
 
 .mobile-render .scenery { animation: none; }

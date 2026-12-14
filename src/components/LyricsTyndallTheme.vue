@@ -86,8 +86,6 @@ interface LightBeam {
 const glyphs: GlyphParticle[] = [];
 const beams: LightBeam[] = [];
 let lastFrame = 0;
-// Cached once per resize: reading clientWidth/clientHeight inside the frame loop forces a
-// layout flush 60 times a second, which was the biggest cost in this theme.
 let viewWidth = 0;
 let viewHeight = 0;
 let viewRatio = 1;
@@ -451,8 +449,7 @@ function drawRay(
     context.closePath();
     context.fill();
   }
-  // Narrow folds undulate inside the cone like a curtain of light.
-  context.filter = `blur(${Math.max(2, unit * .008)}px)`;
+    context.filter = `blur(${Math.max(2, unit * .008)}px)`;
   for (let fold = -2; fold <= 2; fold += 1) {
     context.globalAlpha = opacity * (.12 + .07 * (2 - Math.abs(fold)));
     context.beginPath();
@@ -664,8 +661,7 @@ function drawExperiment(ctx: CanvasRenderingContext2D, width: number, height: nu
     ctx.fillRect(-.24, -.24, .48, .48);
     ctx.lineWidth = .0013;
     if (index === 0) {
-      // Equal increments in squared radius give Newton's rings their narrowing gaps.
-      for (let ring = 1; ring <= 11; ring++) {
+            for (let ring = 1; ring <= 11; ring++) {
         ctx.strokeStyle = 'rgba(255,255,255,' + (.26 - ring * .015) + ')';
         ctx.beginPath();
         const radius = .047 * Math.sqrt(ring + .09 * Math.sin(phase));
@@ -673,8 +669,7 @@ function drawExperiment(ctx: CanvasRenderingContext2D, width: number, height: nu
         ctx.stroke();
       }
     } else if (index === 1) {
-      // Coherent wavefronts from the two openings meet on a striped screen.
-      ctx.strokeStyle = '#ffffff47';
+            ctx.strokeStyle = '#ffffff47';
       for (const [top, bottom] of [[-.09, -.035], [-.025, .025], [.035, .09]]) {
         ctx.beginPath(); ctx.moveTo(-.13, top); ctx.lineTo(-.13, bottom); ctx.stroke();
       }
@@ -691,8 +686,7 @@ function drawExperiment(ctx: CanvasRenderingContext2D, width: number, height: nu
         ctx.fillRect(.122, fringe * .018, .006, .008);
       }
     } else {
-      // A narrow beam reflects between the parallel faces of a light guide.
-      ctx.strokeStyle = '#ffffff33';
+            ctx.strokeStyle = '#ffffff33';
       for (const side of [-.047, .047]) {
         ctx.beginPath(); ctx.moveTo(-.19, side); ctx.lineTo(.19, side); ctx.stroke();
       }

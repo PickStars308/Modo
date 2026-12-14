@@ -196,7 +196,7 @@ watch(() => props.cover, (source, _, cleanup) => {
         if (palette.length === objects.length) break;
       }
       if (palette.length) { colors = palette; rebuildObjectColors(); }
-    } catch { /* Cross-origin images can prevent pixel sampling. */ }
+    } catch {  }
   };
   cover.src = source;
 }, { immediate: true });

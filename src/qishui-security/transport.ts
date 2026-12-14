@@ -1,5 +1,4 @@
 import type { NativeResponse } from './types';
-// Transport adapter for the isolated Passport security runtime.
 export function installTransport(): void {
   let serial = 0;
   const pending = new Map<number, { resolve: (value: NativeResponse) => void; reject: (error: Error) => void; timer: number }>();
@@ -20,8 +19,7 @@ export function installTransport(): void {
   if (!/^[A-Za-z0-9_-]{118}==$/.test(token || '')) {
     const bytes = crypto.getRandomValues(new Uint8Array(88));
     token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_') + '==';
-    // 88 bytes have two padding characters already.
-    token = token.replace(/=+$/, '') + '==';
+        token = token.replace(/=+$/, '') + '==';
   }
   localStorage.setItem('xmst', token); localStorage.setItem('xmsty', token);
   const proto = XMLHttpRequest.prototype;
@@ -32,8 +30,7 @@ export function installTransport(): void {
   };
   proto.setRequestHeader = function(this: XMLHttpRequest, name: string, value: string) {
     if (this.modoRequest) this.modoRequest.headers[name] = value;
-    // Passport headers, including User-Agent, are sent by the native transport.
-    if (this.modoRequest?.url.startsWith('https://api.qishui.com/passport/')) return;
+        if (this.modoRequest?.url.startsWith('https://api.qishui.com/passport/')) return;
     return header.call(this, name, value);
   };
   proto.send = function(this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {

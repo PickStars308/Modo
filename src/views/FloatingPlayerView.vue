@@ -91,8 +91,7 @@ async function togglePin(): Promise<void> {
     pinned.value = next;
     localStorage.setItem('modo.floatingPinned', next ? '1' : '0');
   } catch {
-    // Keep the button in the last applied state if the host rejects the change.
-  }
+      }
 }
 
 function toggleQueue(): void {
@@ -201,8 +200,7 @@ watch(() => state.value.cover, (source, _, cleanup) => {
       coverColors.value = [...colors.entries()].sort((a, b) => b[1] - a[1])
         .slice(0, 3).map(([color]) => 'rgb(' + color + ')');
     } catch {
-      // Use the default palette if the cover blocks pixel access.
-    }
+          }
   };
   image.src = source;
 }, { immediate: true });

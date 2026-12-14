@@ -22,9 +22,6 @@ document.documentElement.classList.toggle('is-android', isAndroid);
 document.documentElement.classList.toggle('is-browser', !isTauri);
 applyAccent(getAccent());
 
-// Auxiliary windows identify themselves through the globals their Rust side injects
-// with an initialization script; the `window` query parameter is honoured too so a
-// plain browser tab can open either view directly.
 const windowKind = new URLSearchParams(location.search).get('window');
 const floatingWindow = windowKind === 'floating'
   || Boolean((window as Window & { __MODO_FLOATING_PLAYER__?: boolean }).__MODO_FLOATING_PLAYER__);

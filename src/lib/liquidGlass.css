@@ -18,8 +18,37 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 
+/* 手机端没有 SVG 折射，只能吃普通模糊；屏幕小、背后又是高对比的歌词/封面，
+   18px 明显压不住，会透出字的轮廓。这里加大模糊，并把底色换成更实的深色，
+   让面板读起来是"磨砂玻璃"而不是"半透明塑料"。
+   用窄屏 + UA 双重选择器：窄屏在无头浏览器里也能验证，UA 判断覆盖平板。 */
+@media (max-width: 640px) {
+  .liquid-glass-flat {
+    backdrop-filter: blur(30px) saturate(1.25);
+    -webkit-backdrop-filter: blur(30px) saturate(1.25);
+    background-color: rgb(14 15 18 / 78%);
+  }
+}
+
+html.is-mobile .liquid-glass-flat {
+  backdrop-filter: blur(30px) saturate(1.25);
+  -webkit-backdrop-filter: blur(30px) saturate(1.25);
+  background-color: rgb(14 15 18 / 78%);
+}
+
 .liquid-glass-optical:is(.settings-dialog, .drawer-panel, .control-popup, .liquid-glass-menu) {
   --glass-tint: rgb(255 255 255 / 9%);
+}
+
+/* 桌面端走的是 SVG 折射玻璃，底色只有 9% 白：背后是封面墙、亮色封面或歌词时
+   整块面板发白，白色的标题和正文就糊在上面了。这里给大面板补一块实底，
+   色值和手机端的实底磨砂（rgb(14 15 18)）一样，只是做成半透明，
+   折射、描边和高光仍然照常显示。 */
+.liquid-glass-optical.has-optics:is(.settings-dialog, .settings-panel, .drawer-panel) {
+  background-color: rgb(14 15 18 / 78%);
+  /* 手机端的实底配的是 30-34px 的深磨砂；桌面端原来只有 6px，封面和歌词的轮廓
+     仍会从面板里透出来，所以大面板一起补到同一档。 */
+  backdrop-filter: blur(18px) saturate(1.25) var(--glass-filter);
 }
 
 .liquid-glass-optical.text-ink-dim,

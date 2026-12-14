@@ -48,8 +48,7 @@ function disperse(ink: CanvasRenderingContext2D, x: number, y: number, age: numb
   ink.translate(x + Math.sin(seed) * age * 5, y + age * 1.7);
   ink.rotate(seed);
   if (volume >= 30) {
-    // A broad, overlapping body of pigment connects the thinner drifting edges.
-    const body = size * (2 + 44 * spread);
+        const body = size * (2 + 44 * spread);
     for (let i = 0; i < 5; i++) {
       const angle = seed + i * 2.4;
       ink.save();

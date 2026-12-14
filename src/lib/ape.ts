@@ -1,10 +1,4 @@
-// Turns a QQ Music APE stream into something an `<audio>` element can play.
 //
-// The Go media endpoint (`/media/ape/<mid>`) serves the raw Monkey's Audio
-// bytes. The browser cannot decode APE, so the bytes go through the wasm build
-// of `oxideav-ape` on a worker thread and come back as a WAV blob, giving us a
-// full-length, seekable source URL instead of the 30-second data URI the Tauri
-// build was limited to.
 import { decodeApeToWav } from './apeWasm';
 import type { ApeWorkerJob, ApeWorkerReply } from '../workers/apeWorker';
 
@@ -39,8 +33,7 @@ function ensureWorker(): Worker | null {
   try {
     worker = new Worker(new URL('../workers/apeWorker.ts', import.meta.url), { type: 'module' });
   } catch {
-    // No module-worker support: fall back to decoding on the main thread.
-    workerUnavailable = true;
+        workerUnavailable = true;
     worker = null;
     return null;
   }
@@ -55,9 +48,7 @@ function ensureWorker(): Worker | null {
   };
 
   worker.onerror = (): void => {
-    // The worker died (e.g. the wasm instance trapped); fail everything queued
-    // and drop the worker so the next attempt builds a fresh one.
-    for (const entry of pendingDecodes.values()) {
+            for (const entry of pendingDecodes.values()) {
       entry.reject(new Error('APE 解码线程异常，请重试'));
     }
     pendingDecodes.clear();
@@ -136,9 +127,7 @@ export async function apeAudioUrl(mid: string, source: string): Promise<string> 
   const job = (async () => {
     try {
       if ((await probeContainerType(source)) !== 'ape') {
-        // Already browser-playable: let <audio> stream it straight from the
-        // endpoint instead of decoding ~40 MB of PCM.
-        return source;
+                        return source;
       }
       const wav = await requestDecode(source);
       const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));

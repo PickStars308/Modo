@@ -1,12 +1,5 @@
-// Monkey's Audio decoding inside the webview.
 //
-// The original Tauri build decoded QQ Music's lossless APE tier natively with
-// the `oxideav-ape` Rust crate. The Wails port has no native decoder and stays
-// cgo-free, so the same crate is compiled to WebAssembly (`wasm/ape`) and driven
-// from here — the decoded samples are identical to the previous build.
 //
-// This module is intentionally DOM-free: it runs inside the decode worker as
-// well as on the main thread.
 
 /** Exports produced by `wasm/ape/src/lib.rs`. */
 interface ApeWasmExports {
@@ -69,8 +62,7 @@ export async function loadApeDecoder(): Promise<ApeWasmExports> {
       }
       return api;
     })().catch((error: unknown) => {
-      // Allow a later attempt (e.g. after a rebuild) to retry the load.
-      modulePromise = null;
+            modulePromise = null;
       throw error;
     });
   }
@@ -116,8 +108,7 @@ function writeWavHeader(
   ascii(WavField.Wave, 'WAVE');
   ascii(WavField.Fmt, 'fmt ');
   view.setUint32(WavField.FmtSize, 16, true);
-  view.setUint16(WavField.AudioFormat, 1, true); // PCM
-  view.setUint16(WavField.Channels, channels, true);
+  view.setUint16(WavField.AudioFormat, 1, true);   view.setUint16(WavField.Channels, channels, true);
   view.setUint32(WavField.SampleRate, sampleRate, true);
   view.setUint32(WavField.ByteRate, byteRate, true);
   view.setUint16(WavField.BlockAlign, blockAlign, true);
@@ -165,8 +156,7 @@ export async function decodeApeToWav(bytes: Uint8Array): Promise<DecodedApe> {
   const wav = new ArrayBuffer(WAV_HEADER_BYTES + pcmLength);
   const view = new Uint8Array(wav);
   writeWavHeader(new DataView(wav), sampleRate, channels, bits, pcmLength);
-  // The wasm buffer may have grown during decode, so build this view only now.
-  view.set(new Uint8Array(api.memory.buffer, api.modo_pcm_ptr(), pcmLength), WAV_HEADER_BYTES);
+    view.set(new Uint8Array(api.memory.buffer, api.modo_pcm_ptr(), pcmLength), WAV_HEADER_BYTES);
 
   api.modo_reset();
 

@@ -278,8 +278,7 @@ fn civil_seconds(time: &windows_sys::Win32::Foundation::SYSTEMTIME) -> i64 {
     let year = i64::from(time.wYear);
     let month = i64::from(time.wMonth);
     let day = i64::from(time.wDay);
-    // Howard Hinnant 的 days_from_civil：把公历日期换算成 1970-01-01 起的天数。
-    let year = if month <= 2 { year - 1 } else { year };
+        let year = if month <= 2 { year - 1 } else { year };
     let era = if year >= 0 { year } else { year - 399 } / 400;
     let year_of_era = year - era * 400;
     let month_shift = if month > 2 { month - 3 } else { month + 9 };
@@ -615,8 +614,7 @@ fn windows_mac() -> Option<String> {
     let mut adapter = buffer.as_ptr() as *const IP_ADAPTER_INFO;
     while !adapter.is_null() {
         let info = unsafe { &*adapter };
-        // 只接受 6 字节、非全零的物理网卡，跳过环回（Type 24）与隧道/虚拟空地址。
-        if info.AddressLength == 6 && info.Type != 24 {
+                if info.AddressLength == 6 && info.Type != 24 {
             let octets = &info.Address[..6];
             if octets.iter().any(|byte| *byte != 0) {
                 return Some(

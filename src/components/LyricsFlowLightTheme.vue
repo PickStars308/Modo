@@ -20,7 +20,6 @@ const props = defineProps<{
 const emit = defineEmits<{ seek: [time: number] }>();
 const canvas = ref<HTMLCanvasElement | null>(null);
 const rowWidth = ref(12);
-// Must match the row's gap-[.6em] utility; the flex gap widens a row beyond its glyph widths.
 const glyphGap = .6;
 const measureContext = document.createElement('canvas').getContext('2d');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -125,26 +124,21 @@ const lyricLayout = computed(() => {
         let scale = 1;
         let angle = glyph.tilt;
         switch (glyph.variant) {
-          case 0: // Fly in sideways and bank into position.
-            x += glyph.direction * 4.2 * rest ** 2;
+          case 0:             x += glyph.direction * 4.2 * rest ** 2;
             y -= .24 * rest;
             angle += glyph.direction * 31 * rest ** 2;
             break;
-          case 1: // Fall and bounce above the baseline.
-            y -= 2.15 * rest ** 3 + Math.abs(recoil) * .65;
+          case 1:             y -= 2.15 * rest ** 3 + Math.abs(recoil) * .65;
             scale *= 1 + recoil * .15;
             break;
-          case 2: // Stamp down with a quick overshoot.
-            y -= .42 * rest;
+          case 2:             y -= .42 * rest;
             scale *= 1 + rest ** 3 * 1.8 + recoil * .3;
             break;
-          case 3: // Spin in from below.
-            y += 1.45 * rest ** 2;
+          case 3:             y += 1.45 * rest ** 2;
             angle += glyph.direction * 240 * rest ** 2;
             scale *= 1 - rest * .66;
             break;
-          case 4: // Spring out from a point.
-            x += glyph.direction * .5 * rest;
+          case 4:             x += glyph.direction * .5 * rest;
             scale *= 1 - rest * .86 + recoil * .95;
             break;
         }
@@ -303,8 +297,7 @@ function draw(now: number): void {
     const y = (row + .5) / height - .5;
     for (let column = 0; column < width; column++) {
       const x = (column + .5) / width - .5;
-      // Crossing currents curl locally without rotating the entire field around a center.
-      const currentX = x + Math.sin(y * 7.5 + flow) * strength;
+            const currentX = x + Math.sin(y * 7.5 + flow) * strength;
       const currentY = y + Math.sin(currentX * 8 - flow * .92) * strength;
       const u = currentX + .14 * Math.sin(currentY * 12 + currentX * 3 - flow * .72);
       const v = currentY + .11 * Math.sin(u * 12 - currentY * 3 + flow * 1.16);

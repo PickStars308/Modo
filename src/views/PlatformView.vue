@@ -260,8 +260,7 @@ async function beginLogin(id: PlatformId, recovering = false, webLogin = false):
             if (id === 'qishui' && result.errorCode === 7) {
               states[id] = 'waiting';
               message.value = result.message || '';
-              // 上游限流时按服务端建议退避，避免继续高频轮询把限流窗口拉长。
-              delay = result.retryAfter && result.retryAfter > 0 ? result.retryAfter : 60000;
+                            delay = result.retryAfter && result.retryAfter > 0 ? result.retryAfter : 60000;
             } else {
               states[id] = 'error';
               message.value = result.message || '登录凭证换取失败，请重新连接';

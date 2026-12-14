@@ -5,7 +5,6 @@ import PlatformIcon from './PlatformIcon.vue';
 const props = defineProps<{ platform: { id: string; name: string; mark: string }; topInset: number; phase?: 'loading' | 'error' }>();
 const emit = defineEmits<{ login: []; retry: []; switch: [direction: 1 | -1] }>();
 
-// Swiping the guest page changes platform: up goes forward, down goes back.
 const SWIPE_MIN = 42;
 let start: { x: number; y: number } | null = null;
 
@@ -28,7 +27,6 @@ function onTouchEnd(event: TouchEvent): void {
   emit('switch', dy < 0 ? 1 : -1);
 }
 
-// Desktop uses the wheel for the same gesture: one notch scrolls one platform.
 const WHEEL_STEP = 40;
 const WHEEL_COOLDOWN = 260;
 let wheelTravel = 0;
@@ -42,8 +40,7 @@ function onWheel(event: WheelEvent): void {
     event.preventDefault();
     return;
   }
-  // Let the page scroll normally while it still has content to reveal.
-  if (node.scrollHeight > node.clientHeight + 2) {
+    if (node.scrollHeight > node.clientHeight + 2) {
     const atTop = node.scrollTop <= 0;
     const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 2;
     if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) return;

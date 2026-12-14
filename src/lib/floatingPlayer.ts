@@ -28,7 +28,6 @@ export type FloatingOutgoing =
       index?: number;
     };
 
-// Outer window dimensions in logical pixels, including the transparent inset.
 export const FLOATING_COLLAPSED = { width: 282, height: 62 };
 export const FLOATING_EXPANDED = { width: 378, height: 173 };
 export const FLOATING_QUEUE_HEIGHT = 168;

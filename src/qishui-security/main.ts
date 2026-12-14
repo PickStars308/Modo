@@ -28,7 +28,7 @@ window.__qishuiBrowserInfo = async () => {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   let permissions: { name: string; state: PermissionState }[] = [];
-  try { permissions = [{ name: 'notifications', state: (await navigator.permissions.query({ name: 'notifications' })).state }]; } catch { /* Optional WebView permission API. */ }
+  try { permissions = [{ name: 'notifications', state: (await navigator.permissions.query({ name: 'notifications' })).state }]; } catch {  }
   const environment = {
     hardwareConcurrency: navigator.hardwareConcurrency,
     webdriver: navigator.webdriver,

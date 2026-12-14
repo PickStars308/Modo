@@ -72,8 +72,7 @@ function draw() {
     if (props.glowColor && haloBrush) {
       if (paintedColor !== props.glowColor) {
         haloBrush.clearRect(0, 0, width, height);
-        // Bake the glow from the glyph mask so it does not rely on a WebView filter.
-        for (let radius = 2; radius <= 18; radius += 2) {
+                for (let radius = 2; radius <= 18; radius += 2) {
           haloBrush.globalAlpha = .22 * (1 - radius / 20);
           for (let step = 0; step < 16; step += 1) {
             const angle = step * Math.PI / 8;

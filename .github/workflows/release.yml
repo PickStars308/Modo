@@ -165,6 +165,37 @@ jobs:
           merge-multiple: true
           path: release-files
 
+      - name: Collect release assets
+        shell: bash
+        # upload-artifact 会保留相对公共父目录的层级（bundle/nsis/...、arm64/release/...），
+        # 直接 `files: release-files/*` 只能拿到顶层的裸 exe，安装包和 APK 全被漏掉。
+        # 这里先摊平并按 ABI 重命名，再交给发布步骤。
+        run: |
+          set -euo pipefail
+          mkdir -p release-flat
+          version="${GITHUB_REF_NAME#v}"
+
+          while IFS= read -r -d '' f; do
+            cp "$f" "release-flat/$(basename "$f")"
+          done < <(find release-files -type f -name '*.exe' -print0)
+
+          while IFS= read -r -d '' f; do
+            name="$(basename "$f")"
+            # 没签上名的 APK 装不上（Android 直接报"应用未安装"），宁可让发布失败。
+            if [[ "$name" == *unsigned* ]]; then
+              echo "::error file=$f::APK 未签名，检查 ANDROID_KEYSTORE_* 这几个 secret"
+              exit 1
+            fi
+            abi="$(printf '%s' "$name" | sed -nE 's/^app-([A-Za-z0-9_]+)-(release|debug).*/\1/p')"
+            [ -n "$abi" ] || abi="$(basename "$(dirname "$(dirname "$f")")")"
+            suffix=""
+            [[ "$name" == *debug* ]] && suffix="-debug"
+            cp "$f" "release-flat/MODO-${version}-${abi}${suffix}.apk"
+          done < <(find release-files -type f -name '*.apk' -print0)
+
+          echo "--- 将发布的产物 ---"
+          ls -l release-flat
+
       - name: Compose release notes from the tagged commit
         shell: bash
         run: |
@@ -201,4 +232,5 @@ jobs:
           fail_on_unmatched_files: true
           # 带 -beta / -rc 之类后缀的 tag 自动标成预发布
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: release-files/*
+          # 摊平后的目录：Windows 安装包/便携版 + 各 ABI 的 APK
+          files: release-flat/*

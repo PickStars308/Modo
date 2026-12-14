@@ -105,10 +105,7 @@ impl QqTracksState {
             .send()
             .await
             .map_err(|error| error.to_string())?;
-        // 比 reqwest 的 .json() 更能说明问题：空 body、非 JSON、异常编码时
-        // 会带上状态码、Content-Encoding 与响应开头，而不是笼统的
-        // "error decoding response body"。
-        let status = response.status();
+                                let status = response.status();
         let code = status.as_u16();
         let headers = response.headers().clone();
         let bytes = response
@@ -118,10 +115,7 @@ impl QqTracksState {
         if bytes.is_empty() {
             return Err(format!("QQ音乐 响应体为空（HTTP {code}）"));
         }
-        // 上游偶尔会在 JSON 里夹带非法 UTF-8 字节（腾讯老接口的 GBK 残留），
-        // 严格解析会整个失败，但那是「文本有脏字节」而不是「回包不可用」。
-        // 先严格试，失败再用有损解码重试；我们只取结构化字段，个别脏字符无影响。
-        if let Ok(value) = serde_json::from_slice(&bytes) {
+                                if let Ok(value) = serde_json::from_slice(&bytes) {
             return Ok(value);
         }
         let text = String::from_utf8_lossy(&bytes);
@@ -258,10 +252,7 @@ pub async fn qq_liked_tracks(state: State<'_, QqTracksState>) -> Result<Vec<Valu
     let credential = state.credential().ok_or("请先登录 QQ 音乐")?;
     let numeric = |value: &Value| value.as_u64().or_else(|| value.as_str()?.parse().ok());
     let mut encrypt_uin = credential.encrypt_uin;
-    // 「我喜欢」是账号内置目录，目录号固定 201，直接按 dirid 读取即可，
-    // 不需要先列账号目录（参考实现的 getLikedSongs 就是直调）。
-    // 只有直调读不到时才回退去目录里找它的 tid。
-    let mut playlist_id = 0;
+                let mut playlist_id = 0;
     let mut direct = state.call("music.srfDissInfo.DissInfo", "CgiGetDiss", json!({
         "disstid": 0, "dirid": 201, "tag": true, "song_begin": 0,
         "song_num": 100, "userinfo": true, "orderlist": true,
@@ -274,8 +265,7 @@ pub async fn qq_liked_tracks(state: State<'_, QqTracksState>) -> Result<Vec<Valu
         .and_then(Value::as_array)
         .is_some();
     if !direct_ok && encrypt_uin.is_empty() {
-        // 直调失败且没有 enc_host_uin 时，才去账号目录补齐读取标识。
-        let uid = numeric(&credential.musicid).filter(|id| *id > 0)
+                let uid = numeric(&credential.musicid).filter(|id| *id > 0)
             .ok_or("QQ 音乐登录凭证缺少账号标识")?;
         let data = state.call("music.musicasset.PlaylistBaseRead", "GetPlaylistByUin", json!({ "uin": uid })).await?;
         let favorite = data.pointer("/req_0/data/v_playlist").and_then(Value::as_array)

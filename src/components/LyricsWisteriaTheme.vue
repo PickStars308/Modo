@@ -614,14 +614,9 @@ onMounted(() => {
     canopyAtlas = createCanopyAtlas();
   }
   const animate = (now: number) => {
-    // No redraw while the window is in the background; the browser already throttles the
-    // callback, this only removes the wasted full-screen paint.
-    if (document.hidden) { frame = requestAnimationFrame(animate); return; }
+            if (document.hidden) { frame = requestAnimationFrame(animate); return; }
     startedAt ??= now;
-    // Accept slightly early callbacks without drawing on every high-refresh frame.
-    // Weak phones keep the canopy at ~33fps instead of 60: it drifts slowly enough that
-    // the difference is invisible, but it halves the full-screen redraw cost.
-    if (now - lastDraw >= (isMobile ? (isLowPowerDevice() ? 30 : 14) : 16)) {
+                if (now - lastDraw >= (isMobile ? (isLowPowerDevice() ? 30 : 14) : 16)) {
       const time = (now - startedAt) / 1000;
       render(time);
       lastDraw = now;

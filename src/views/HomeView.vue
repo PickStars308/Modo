@@ -110,7 +110,7 @@ const currentLiked = computed(() => {
   return !!track && likedCache.value.some(item =>
     track.source === 'kugou' && item.source === 'kugou'
       ? (Boolean(track.albumAudioId) && track.albumAudioId === item.albumAudioId)
-        || (!!track.hash && track.hash.toLowerCase() === item.hash?.toLowerCase())
+      || (!!track.hash && track.hash.toLowerCase() === item.hash?.toLowerCase())
       : trackKey(item) === trackKey(track));
 });
 
@@ -128,7 +128,7 @@ function syncLikedPlaylist(songs: Track[]): void {
     : [entry, ...playlists.value];
   if (mode.value === 'songs' && selectedPlaylist.value.id === entry.id) {
     tracks.value = songs;
-    activeTrack.value = Math.max(0, Math.min(activeTrack.value, songs.length - 1));
+    activeTrack.value = activeTrack.value < 0 ? -1 : Math.min(activeTrack.value, songs.length - 1);
     loadImages(songs);
   }
   void loadImage(entry.cover);
@@ -216,7 +216,6 @@ const storedPlatform = localStorage.getItem('modo.platform') ?? '';
 const activePlatform = ref(platforms.some((item) => item.id === storedPlatform) ? storedPlatform : 'netease');
 watch(activePlatform, (id) => localStorage.setItem('modo.platform', id));
 const qualities = computed(() => qualitiesFor(activePlatform.value));
-// Cover wall zoom, shared by the desktop wheel and the mobile pinch gesture.
 const COVER_ZOOM_KEY = 'modo.coverZoom';
 const savedCoverZoom = Number.parseFloat(localStorage.getItem(COVER_ZOOM_KEY) ?? '');
 const coverZoom = ref(Number.isFinite(savedCoverZoom) && savedCoverZoom > 0 ? savedCoverZoom : 1);
@@ -263,6 +262,8 @@ const vipType = computed(() => {
 });
 
 const mode = ref<'playlists' | 'songs' | 'search'>('playlists');
+// 歌单 → 歌曲：歌单页向前（上）推出，歌曲页在后面渐显；返回时相反。
+const coverTransitionName = computed(() => mode.value === 'playlists' ? 'cover-back' : 'cover-forward');
 const playlists = ref<Playlist[]>([]);
 const tracks = ref<Track[]>([]);
 const playbackQueue = ref<Track[]>([]);
@@ -381,7 +382,7 @@ async function findSongs(keywordInput: string = songQuery.value): Promise<void> 
   searchReturn.value = false;
   songSearchInput.value?.blur();
   mode.value = 'search';
-  loadAround(0, matches[searchKind.value] ?? []);
+  loadImages(matches[searchKind.value] ?? []);
 }
 
 function submitSearchPage(): void {
@@ -391,7 +392,7 @@ function submitSearchPage(): void {
   if (keyword === searchTitle.value.trim()) {
     searchKind.value = SEARCH_KINDS.find(kind => searchResults.value[kind.id]?.length)?.id ?? searchKind.value;
     searchIndex.value = 0;
-    loadAround(0, searchItems.value);
+    loadImages(searchItems.value);
   } else {
     void findSongs(keyword);
   }
@@ -438,7 +439,6 @@ watch([searchPageQuery, searchPageOpen, searchablePlatform, searchPending], ([qu
       const terms = await fetchSearchSuggestions(provider, keyword);
       if (!cancelled) searchPageSuggestions.value = terms;
     } catch {
-      // 拿不到联想词就保持下拉关闭。
     }
   }, 240);
   onCleanup(() => {
@@ -483,7 +483,6 @@ watch([songQuery, songSearchOpen, activePlatform, searchPending], ([query, open,
       const terms = await fetchSearchSuggestions(provider, keyword);
       if (!cancelled) searchSuggestions.value = terms;
     } catch {
-      // Leave the dropdown closed if the provider returns no suggestions.
     }
   }, 240);
   onCleanup(() => {
@@ -501,10 +500,10 @@ function chooseQueuedSong(track: Track, queue: Track[]): void {
 function selectSearchKind(kind: SearchKind): void {
   searchKind.value = kind;
   searchIndex.value = 0;
-  loadAround(0, searchResults.value[kind] ?? []);
+  loadImages(searchResults.value[kind] ?? []);
 }
 const activePlaylist = ref(0);
-const activeTrack = ref(0);
+const activeTrack = ref(-1);
 const failedTracks = new Set<string>();
 let skippedStreak = 0;
 
@@ -546,7 +545,12 @@ const selectedCover = computed(() =>
   mode.value === 'songs' ? selectedTrack.value?.cover ?? '' : mode.value === 'search' ? selectedSearchItem.value?.cover ?? '' : selectedPlaylist.value.cover,
 );
 const images = reactive<Record<string, string>>({});
-const readyArtwork = reactive(new Set<string>());
+const readyArtwork = new Set<string>();
+
+function markArtworkReady(event: Event, url: string): void {
+  readyArtwork.add(url);
+  (event.currentTarget as HTMLImageElement).classList.add('is-ready');
+}
 const unavailableArtwork = reactive(new Set<string>());
 const cache = new Map<string, string>();
 const colorCache = reactive(new Map<string, string>());
@@ -668,12 +672,12 @@ let pressedControl: number | undefined;
 let unlistenGlobalShortcut: (() => void) | undefined;
 let lastGlobalShortcut = 0;
 let frame = 0;
-let startTick: () => void = () => {};
+let startTick: () => void = () => { };
 
 function schedulePanelHide(): void {
   window.clearTimeout(hideTimer);
   if (!playing.value || hoveredControls || pressedControl !== undefined ||
-      queueOpen.value || sceneSettingsOpen.value || lyricStylesOpen.value || orbitAnchorsOpen.value) return;
+    queueOpen.value || sceneSettingsOpen.value || lyricStylesOpen.value || orbitAnchorsOpen.value) return;
   hideTimer = window.setTimeout(() => {
     panelHidden.value = true;
   }, 3000);
@@ -710,7 +714,7 @@ function onControlRelease(event: PointerEvent): void {
 function onRevealPointer(event: PointerEvent): void {
   if (event.type === 'pointermove' && event.pointerType === 'touch') return;
   if (panelHidden.value && (event.clientY >= window.innerHeight - 120 ||
-      (showLyrics.value && event.clientY <= 120))) revealControls();
+    (showLyrics.value && event.clientY <= 120))) revealControls();
 }
 
 function resetControlInteraction(): void {
@@ -839,7 +843,6 @@ let stateTimer: number | undefined;
 const chartIds = ref<number[]>([]);
 const dailyTracks = ref<Track[]>([]);
 const DAILY_ID = -100;
-/// 汽水「最近播放」虚拟歌单（车机版把它排在歌单最前面）。
 const QISHUI_RECENT_ID = -101;
 const playSessionId = ref(
   (() => {
@@ -878,7 +881,7 @@ const activeBackgroundMedia = computed(() =>
     || (sceneBackgroundEffect.value && backgroundMedia.value instanceof HTMLImageElement))
     ? backgroundMedia.value : undefined);
 watch(loggedIn, connected => {
-  if (connected) void loadCustomBackground().catch(() => {});
+  if (connected) void loadCustomBackground().catch(() => { });
 }, { immediate: true });
 watch(sceneBackground, () => {
   if (!sceneBackgroundEffect.value) backgroundMedia.value = undefined;
@@ -971,7 +974,7 @@ async function restoreLast(): Promise<void> {
     void loadImage(saved.track.cover);
     const url = saved.track.source === 'kugou' ? await kugouTrackUrl(saved.track)
       : saved.track.source === 'qq' && saved.track.mid ? await qqMusicUrl(saved.track.mid, qualityIdFor('qq'))
-      : await fetchSongUrl(saved.track.id, playQuality.value.br, playQuality.value.level);
+        : await fetchSongUrl(saved.track.id, playQuality.value.br, playQuality.value.level);
     if (!url) return;
     audio.src = url;
     resumeAt = saved.pos || 0;
@@ -1016,7 +1019,7 @@ async function play(track: Track, queue = tracks.value): Promise<void> {
     }
     climaxStart.value = 0;
     failedTracks.clear();
-      ensureAudioGraph();
+    ensureAudioGraph();
     pendingTrack = track;
     audio.src = url;
     try {
@@ -1041,7 +1044,7 @@ async function play(track: Track, queue = tracks.value): Promise<void> {
     }
     climaxStart.value = track.hash ? await kugouClimax(track.hash) : 0;
     failedTracks.clear();
-      ensureAudioGraph();
+    ensureAudioGraph();
     pendingTrack = track;
     audio.src = url;
     try {
@@ -1052,7 +1055,7 @@ async function play(track: Track, queue = tracks.value): Promise<void> {
       if (pendingTrack !== track) return;
       if (fallback && fallback !== url) {
         audio.src = fallback;
-        await audio.play().catch(() => {});
+        await audio.play().catch(() => { });
         if (pendingTrack !== track) return;
       }
       if (audio.paused || audio.error) {
@@ -1072,8 +1075,8 @@ async function play(track: Track, queue = tracks.value): Promise<void> {
   const url = track.source === 'qq' && track.mid
     ? qqQuality === 'ape'
       ? (await qqMusicApe(track.mid)) ||
-        (await qqMusicUrl(track.mid, 'flac')) ||
-        (await qqMusicUrl(track.mid, '320'))
+      (await qqMusicUrl(track.mid, 'flac')) ||
+      (await qqMusicUrl(track.mid, '320'))
       : await qqMusicUrl(track.mid, qqQuality)
     : await fetchSongUrl(track.id, playQuality.value.br, playQuality.value.level);
   if (!url) {
@@ -1312,15 +1315,27 @@ function loadAround(index: number, list: Array<{ cover: string }> = items.value)
   }
 }
 
-async function fillRemaining(list: Array<{ cover: string }>): Promise<void> {
-  for (const item of list) {
-    if (item.cover && !images[item.cover]) await loadImage(item.cover);
+function fillRemaining(list: Array<{ cover: string }>): void {
+const queue = list.filter(item => item.cover && !images[item.cover]);
+if (!queue.length) return;
+const LANES = 6;
+let running = 0;
+const lane = (): void => {
+  while (running < LANES && queue.length) {
+    const item = queue.shift()!;
+    running += 1;
+    void loadImage(item.cover).catch(() => { }).finally(() => {
+      running -= 1;
+      lane();
+    });
   }
+};
+lane();
 }
 
 function loadImages(list: Array<{ cover: string }>): void {
   loadAround(active.value, list);
-  void fillRemaining(list);
+  fillRemaining(list);
 }
 
 function popEnter(el: Element, done: () => void): void {
@@ -1353,7 +1368,7 @@ function clearLibrary(): void {
   dailyTracks.value = [];
   chartIds.value = [];
   activePlaylist.value = 0;
-  activeTrack.value = 0;
+  activeTrack.value = -1;
   mode.value = 'playlists';
 }
 
@@ -1400,21 +1415,17 @@ async function loadNetease(refresh = false): Promise<void> {
   const dailyPlaylist: Playlist[] = daily.length
     ? [{ id: DAILY_ID, name: '每日推荐', cover: daily[0]?.cover ?? '', count: daily.length }]
     : [];
-  // 「我喜欢的音乐」：取一次缓存，用第一首封面做缩略图（与汽水「最近播放」同做法）。
   let liked: Track[] = [];
   let ready = false;
   try {
     liked = await fetchLikedTracks(session.userId);
     ready = true;
   } catch (error) {
-    // 失败必须说出来：静默吞掉会表现为「所有心都不亮」。
     showToast('我喜欢的音乐载入失败', String(error));
   }
   if (token !== platformToken || activePlatform.value !== 'netease') return;
   likedCache.value = liked;
   likedReady.value = ready;
-  // 不能只依赖服务端的 specialType=5：字段类型变动时它会被读成 0，
-  // 「我喜欢的音乐」整条就从列表里消失了。缓存取到了就自己补一条。
   const likedEntry: Playlist[] = ready && !owned.some(item => item.liked) ? [likedPlaylist(liked)] : [];
   updateLibraryPlaylists([...dailyPlaylist, ...likedEntry, ...owned.map(item => ready && item.liked ? likedPlaylist(liked, item) : item), ...charts], refresh);
   loadImages(playlists.value);
@@ -1537,7 +1548,6 @@ async function loadQishui(refresh = false): Promise<void> {
     clearLibrary();
     return;
   }
-  // 账号歌单由后端按当前登录方式选择接口。
   let playlists_: Playlist[] = [];
   let failure = '';
   try {
@@ -1545,7 +1555,6 @@ async function loadQishui(refresh = false): Promise<void> {
   } catch (error) {
     failure = String(error);
   }
-  // TEMP 诊断：把前端真正拿到的值暴露出来（确认后删除）
   (window as Window & { __modoQishui?: unknown }).__modoQishui = {
     got: playlists_,
     gotIsArray: Array.isArray(playlists_),
@@ -1562,24 +1571,19 @@ async function loadQishui(refresh = false): Promise<void> {
       if (token !== platformToken || activePlatform.value !== 'qishui') return;
       playlists_ = fallback;
     } catch (error) {
-      // 兜底也失败时，把真正的失败原因留下，别只说「为空」。
       failure = failure || String(error);
     }
   }
   if (!playlists_.length) {
-    // 请求成功但两条链路都没有内容，才叫空。
     if (failure && refresh) throw new Error(failure);
     if (failure) showToast('汽水 歌单载入失败', failure);
     else showToast('提示', '汽水 暂无歌单');
     return;
   }
-  // 车机版把「最近播放」排在歌单最前面，这里用虚拟歌单补上同一个位置。
-  // 先在外面取一次，用第一首的封面做条目缩略图，点进去就不用再请求了。
   let recent: Track[] = [];
   try {
     recent = await qishuiRecentPlayed();
   } catch {
-    // 车机凭证缺失或过期时静默降级，歌单照常显示。
   }
   if (token !== platformToken || activePlatform.value !== 'qishui') return;
   playlists_ = await Promise.all(playlists_.map(async playlist => {
@@ -1794,7 +1798,6 @@ function browse(step: number): void {
 async function openPlaylist(): Promise<true | void> {
   const playlist = selectedPlaylist.value;
   failedTracks.clear();
-  // 网易云「我喜欢的音乐」虚拟歌单：用加载时取好的缓存，不再重复请求。
   if (playlist.liked && likedReady.value) {
     const songs = likedCache.value;
     if (!songs.length) {
@@ -1802,7 +1805,7 @@ async function openPlaylist(): Promise<true | void> {
       return;
     }
     tracks.value = songs;
-    activeTrack.value = 0;
+    activeTrack.value = -1;
     mode.value = 'songs';
     loadImages(tracks.value);
     return true;
@@ -1821,15 +1824,13 @@ async function openPlaylist(): Promise<true | void> {
       mid: song.mid,
       source: 'qq' as const,
     }));
-    activeTrack.value = 0;
+    activeTrack.value = -1;
     mode.value = 'songs';
     loadImages(tracks.value);
     return true;
   }
   if (activePlatform.value === 'qishui') {
-    // 虚拟「最近播放」：走车机开放接口，需要车机登录凭证。
     if (playlist.id === QISHUI_RECENT_ID) {
-      // 侧边栏加载时已经取过一次，直接用缓存，不再重复请求。
       let songs = qishuiRecentCache.value;
       if (!songs.length) {
         try {
@@ -1845,7 +1846,7 @@ async function openPlaylist(): Promise<true | void> {
         return;
       }
       tracks.value = songs;
-      activeTrack.value = 0;
+      activeTrack.value = -1;
       mode.value = 'songs';
       loadImages(tracks.value);
       return true;
@@ -1862,7 +1863,7 @@ async function openPlaylist(): Promise<true | void> {
       return;
     }
     tracks.value = songs;
-    activeTrack.value = 0;
+    activeTrack.value = -1;
     mode.value = 'songs';
     loadImages(tracks.value);
     return true;
@@ -1876,7 +1877,7 @@ async function openPlaylist(): Promise<true | void> {
         return;
       }
       tracks.value = songs;
-      activeTrack.value = 0;
+      activeTrack.value = -1;
       mode.value = 'songs';
       loadImages(tracks.value);
       return true;
@@ -1888,7 +1889,7 @@ async function openPlaylist(): Promise<true | void> {
         return;
       }
       tracks.value = songs;
-      activeTrack.value = 0;
+      activeTrack.value = -1;
       mode.value = 'songs';
       loadImages(tracks.value);
       return true;
@@ -1899,7 +1900,7 @@ async function openPlaylist(): Promise<true | void> {
       return;
     }
     tracks.value = songs;
-    activeTrack.value = 0;
+    activeTrack.value = -1;
     mode.value = 'songs';
     loadImages(tracks.value);
     return true;
@@ -1912,8 +1913,8 @@ async function openPlaylist(): Promise<true | void> {
       showToast('提示', '无音乐');
       return;
     }
-      tracks.value = dailyTracks.value;
-    activeTrack.value = 0;
+    tracks.value = dailyTracks.value;
+    activeTrack.value = -1;
     mode.value = 'songs';
     loadImages(tracks.value);
     return true;
@@ -1928,14 +1929,12 @@ async function openPlaylist(): Promise<true | void> {
     return;
   }
   tracks.value = list;
-  activeTrack.value = 0;
+  activeTrack.value = -1;
   mode.value = 'songs';
   loadImages(list);
   return true;
 }
 
-/// 侧栏「我喜欢」落在首页的虚拟歌单上：复用登录时取好的缓存（liked_tracks），
-/// 播放队列、红心按钮和音质选择都在这个组件里，所以不另开页面。
 let likedPending = false;
 
 async function openLikedFromRoute(): Promise<void> {
@@ -1948,19 +1947,17 @@ async function openLikedFromRoute(): Promise<void> {
       return;
     }
     if (likedReady.value) {
-      // 服务端没给 specialType，列表里就没有这条虚拟歌单：退回用缓存直接开列表。
       if (!likedCache.value.length) {
         showToast('提示', '网易云返回的「我喜欢的音乐」是空的');
       } else {
         tracks.value = likedCache.value;
-        activeTrack.value = 0;
+        activeTrack.value = -1;
         mode.value = 'songs';
         loadImages(tracks.value);
       }
       void router.replace({ path: '/', query: {} });
       return;
     }
-    // 刚启动时歌单还在路上：挂起，等列表到了再自动接上，不要先报「没有数据」。
     likedPending = true;
     return;
   }
@@ -1987,7 +1984,7 @@ function backToPlaylists(): void {
   if (mode.value === 'songs' && searchReturn.value) {
     mode.value = 'search';
     searchReturn.value = false;
-      loadAround(searchIndex.value, searchItems.value);
+    loadAround(searchIndex.value, searchItems.value);
     return;
   }
   searchReturn.value = false;
@@ -1995,143 +1992,39 @@ function backToPlaylists(): void {
   void loadImage(selectedPlaylist.value.cover);
 }
 
-const coverStage = ref<HTMLElement>();
 const coverCanvas = ref<InstanceType<typeof CoverCanvas>>();
 const returnPosition = shallowRef<ReturnType<InstanceType<typeof CoverCanvas>['position']>>();
-const cardTiltDuration = 220;
-const cardFlipDuration = 300;
-const cardFlipSpread = 160;
-const detailTilt = 8;
+const detailTilt = 0;
 const detailCardsEntering = ref(false);
 const detailCardsLeaving = ref(false);
 
-type CoverSnapshot = { source: string; x: number; y: number };
-let collectionCovers: CoverSnapshot[] = [];
-
-function visibleCoverCards(canvas: Element, viewport: DOMRect): HTMLElement[] {
-  return Array.from(canvas.querySelectorAll<HTMLElement>('[data-cover-tile]')).filter(card => {
-    const bounds = card.getBoundingClientRect();
-    return bounds.width > 0 && bounds.right > viewport.left && bounds.bottom > viewport.top
-      && bounds.left < viewport.right && bounds.top < viewport.bottom;
-  });
+const sweepOlder = ref('');
+const activeCell = ref<{ row: number; column: number } | null>(null);
+function cellFromKey(key?: string): { row: number; column: number } | null {
+  if (!key) return null;
+  const parts = key.split(':');
+  const at = parts[0] === 'hero' ? 1 : 0;
+  const row = Number(parts[at]);
+  const column = Number(parts[at + 1]);
+  return Number.isFinite(row) && Number.isFinite(column) ? { row, column } : null;
 }
+const sweepKey = ref(0);
+watch(() => selectedTrack.value?.cover ?? '', (next, previous) => {
+  if (!previous || previous === next) return;
+  const older = images[previous];
+  if (!older) return;
+  sweepOlder.value = older;
+  sweepKey.value += 1;
+});
 
 watch(mode, (next, previous) => {
-  if (next === 'songs' && previous !== 'songs') {
-    returnPosition.value = coverCanvas.value?.position();
-    const canvas = coverCanvas.value?.$el as HTMLElement | undefined;
-    const viewport = coverStage.value?.getBoundingClientRect();
-    collectionCovers = canvas && viewport ? visibleCoverCards(canvas, viewport).flatMap(card => {
-      const source = card.querySelector('.cover-card-art img')?.getAttribute('src');
-      const bounds = card.getBoundingClientRect();
-      return source ? [{ source, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }] : [];
-    }) : [];
-  } else if (previous !== 'songs') {
-    returnPosition.value = undefined;
-    collectionCovers = [];
-  }
+  if (next === 'songs' && previous !== 'songs') returnPosition.value = coverCanvas.value?.position();
+  else if (previous !== 'songs') returnPosition.value = undefined;
 }, { flush: 'sync' });
 watch(activePlatform, () => {
   returnPosition.value = undefined;
-  collectionCovers = [];
 });
 
-async function animateDetailCards(el: Element, entering: boolean, done: () => void): Promise<void> {
-  if (el.getAttribute('data-cover-view') !== 'songs' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    done();
-    return;
-  }
-
-  if (entering) {
-    detailCardsEntering.value = true;
-    await nextTick();
-  }
-  const viewport = coverStage.value?.getBoundingClientRect();
-  if (!viewport) {
-    if (entering) detailCardsEntering.value = false;
-    done();
-    return;
-  }
-  const cards = visibleCoverCards(el, viewport);
-  for (let index = cards.length - 1; index > 0; index--) {
-    const other = Math.floor(Math.random() * (index + 1));
-    [cards[index], cards[other]] = [cards[other], cards[index]];
-  }
-
-  const canvas = el as HTMLElement;
-  if (!entering) {
-    detailCardsLeaving.value = true;
-    canvas.style.zIndex = '1';
-    canvas.inert = true;
-  }
-  const duration = cardTiltDuration + cardFlipDuration + cardFlipSpread;
-  const tiltEnd = cardTiltDuration / duration;
-  const tilted = { opacity: 1, transform: 'translate(0px, 0px) perspective(680px) rotate(0deg) rotateY(0deg)' };
-  const direction = entering ? 'normal' : 'reverse';
-  const options: KeyframeAnimationOptions = { duration, direction, fill: 'both' };
-  const availableCovers = [...collectionCovers];
-  const faces: HTMLImageElement[] = [];
-  const animations: Animation[] = [];
-  const radians = detailTilt * Math.PI / 180;
-  const cosine = Math.cos(radians);
-  const sine = Math.sin(radians);
-
-  cards.forEach((card, index) => {
-    const bounds = card.getBoundingClientRect();
-    const x = bounds.x + bounds.width / 2;
-    const y = bounds.y + bounds.height / 2;
-    let closestIndex = -1;
-    let distance = Infinity;
-    for (const [coverIndex, cover] of availableCovers.entries()) {
-      const squaredDistance = (cover.x - x) ** 2 + (cover.y - y) ** 2;
-      if (squaredDistance >= distance) continue;
-      closestIndex = coverIndex;
-      distance = squaredDistance;
-    }
-    const cover = closestIndex < 0 ? undefined : availableCovers.splice(closestIndex, 1)[0];
-    const dx = (cover?.x ?? x) - x;
-    const dy = (cover?.y ?? y) - y;
-    const localX = dx * cosine + dy * sine;
-    const localY = dy * cosine - dx * sine;
-    const upright = {
-      opacity: cover ? 1 : 0,
-      transform: `translate(${localX}px, ${localY}px) perspective(680px) rotate(${-detailTilt}deg) rotateY(0deg)`,
-    };
-
-    const delay = index / Math.max(1, cards.length - 1) * cardFlipSpread;
-    const flipStart = (cardTiltDuration + delay) / duration;
-    const flipMiddle = flipStart + cardFlipDuration / (2 * duration);
-    const flipEnd = (cardTiltDuration + delay + cardFlipDuration) / duration;
-    animations.push(card.animate([
-      { ...upright, offset: 0, easing: 'cubic-bezier(.35,0,.25,1)' },
-      { ...tilted, offset: tiltEnd },
-      { ...tilted, offset: flipStart, easing: 'ease-in' },
-      { opacity: 0, transform: 'translate(0px, 0px) perspective(680px) rotate(0deg) rotateY(90deg)', offset: flipMiddle },
-      { opacity: 0, transform: 'translate(0px, 0px) perspective(680px) rotate(0deg) rotateY(-90deg)', offset: flipMiddle, easing: 'ease-out' },
-      { ...tilted, offset: flipEnd },
-      { ...tilted, offset: 1 },
-    ], options));
-    if (!cover) return;
-    const face = document.createElement('img');
-    face.src = cover.source;
-    face.alt = '';
-    face.className = 'cover-transition-face';
-    card.append(face);
-    faces.push(face);
-    animations.push(face.animate([
-      { opacity: 1, offset: 0, easing: 'steps(1, end)' },
-      { opacity: 0, offset: flipMiddle },
-      { opacity: 0, offset: 1 },
-    ], options));
-  });
-
-  await Promise.allSettled(animations.map(animation => animation.finished));
-  if (entering) detailCardsEntering.value = false;
-  else detailCardsLeaving.value = false;
-  done();
-  animations.forEach(animation => animation.cancel());
-  faces.forEach(face => face.remove());
-}
 
 function runShortcut(action: ShortcutAction): void {
   if (action === 'refresh') {
@@ -2188,7 +2081,7 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && immersive.value) {
     immersive.value = false;
     stopFloatingFeed();
-    void closeFloatingPlayer().catch(() => {});
+    void closeFloatingPlayer().catch(() => { });
     return;
   }
   if (event.key === 'Escape' && showLyrics.value) {
@@ -2213,9 +2106,13 @@ async function playAndOpenLyrics(track: Track, queue = tracks.value): Promise<vo
 
 let playlistDetailLoading = false;
 
-function activateCover(index: number): void {
-  // A single tap opens the collection, on touch screens too. The old
-  // "first tap reveals the caption, second tap opens" detour is gone.
+function activateCover(index: number, tileKey?: string): void {
+  if (mode.value === 'songs') {
+    if (activeTrack.value === index) return;
+    activeTrack.value = index;
+    activeCell.value = cellFromKey(tileKey);
+    return;
+  }
   void pick(index);
 }
 
@@ -2242,7 +2139,7 @@ async function pick(index: number, playFirst = false): Promise<void> {
         return;
       }
       tracks.value = list;
-      activeTrack.value = 0;
+      activeTrack.value = -1;
       searchReturn.value = true;
       mode.value = 'songs';
       loadImages(list);
@@ -2317,15 +2214,15 @@ watch(() => [qualityIdFor('netease'), qualityIdFor('qq'), qualityIdFor('kugou')]
   const qqQuality = qualityIdFor('qq');
   const url = track.source === 'kugou' ? await kugouTrackUrl(track, requested)
     : track.source === 'qq' && track.mid
-    ? qqQuality === 'ape'
-      ? (await qqMusicApe(track.mid)) ||
+      ? qqQuality === 'ape'
+        ? (await qqMusicApe(track.mid)) ||
         (await qqMusicUrl(track.mid, 'flac')) ||
         (await qqMusicUrl(track.mid, '320'))
-      : await qqMusicUrl(track.mid, qqQuality)
-    : await fetchSongUrl(track.id, playQuality.value.br, playQuality.value.level);
+        : await qqMusicUrl(track.mid, qqQuality)
+      : await fetchSongUrl(track.id, playQuality.value.br, playQuality.value.level);
   if (!url || url === originalSource || audio.src !== originalSource ||
-      nowPlaying.value !== track || pendingTrack ||
-      requested !== qualityIdFor(track.source ?? 'netease')) return;
+    nowPlaying.value !== track || pendingTrack ||
+    requested !== qualityIdFor(track.source ?? 'netease')) return;
   const wasPlaying = !audio.paused;
   const position = audio.currentTime;
   resumeAt = position;
@@ -2337,7 +2234,7 @@ watch(() => [qualityIdFor('netease'), qualityIdFor('qq'), qualityIdFor('kugou')]
       if (track.source !== 'kugou' || nowPlaying.value !== track || audio.src !== url || pendingTrack) return;
       resumeAt = position;
       audio.src = originalSource;
-      await audio.play().catch(() => {});
+      await audio.play().catch(() => { });
       showToast('切换音质失败', '已恢复原来的播放地址。');
     }
   }
@@ -2517,7 +2414,7 @@ function ensureFloatingChannel(): void {
     else if (data.action === 'close') {
       immersive.value = false;
       window.clearInterval(floatingTimer);
-      void closeFloatingPlayer().catch(() => {});
+      void closeFloatingPlayer().catch(() => { });
     }
   };
 }
@@ -2601,7 +2498,7 @@ async function toggleImmersive(): Promise<void> {
       }
     } else {
       window.clearInterval(floatingTimer);
-      await closeFloatingPlayer().catch(() => {});
+      await closeFloatingPlayer().catch(() => { });
     }
     return;
   }
@@ -2628,7 +2525,7 @@ async function toggleImmersive(): Promise<void> {
     await minimizeWindow();
   } catch (error) {
     stopWallpaperFeed();
-    await invoke('stop_wallpaper').catch(() => {});
+    await invoke('stop_wallpaper').catch(() => { });
     showToast('无法开启桌面壁纸', String(error));
   } finally {
     wallpaperStarting = false;
@@ -2651,7 +2548,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(hideTimer);
   cancelAnimationFrame(frame);
   stopFloatingFeed();
-  void closeFloatingPlayer().catch(() => {});
+  void closeFloatingPlayer().catch(() => { });
   void audioCtx?.close();
   audioCtx = null;
   window.removeEventListener('beforeunload', persistLast);
@@ -2662,402 +2559,391 @@ onBeforeUnmount(() => {
   audio.src = '';
   if (wallpaperChannel) {
     stopWallpaperFeed();
-    void invoke('stop_wallpaper').catch(() => {});
+    void invoke('stop_wallpaper').catch(() => { });
   }
 });
 </script>
 
 <template>
   <div class="relative flex min-h-0 flex-1 flex-col">
-    <Transition
-      enter-active-class="transition-opacity duration-700 ease-out"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition-opacity duration-500 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
-    >
+    <Transition enter-active-class="transition-opacity duration-700 ease-out" enter-from-class="opacity-0"
+      enter-to-class="opacity-100" leave-active-class="transition-opacity duration-500 ease-in"
+      leave-from-class="opacity-100" leave-to-class="opacity-0">
     </Transition>
 
     <Teleport to="body">
-    <div aria-live="polite" class="fixed right-2.5 top-2.5 z-[80] flex w-[min(242px,calc(100vw-20px))] flex-col gap-1.5 sm:right-4 sm:top-4 sm:w-[330px] sm:gap-2 lg:top-14">
-      <TransitionGroup
-        enter-active-class="transition duration-300 ease-out"
-        enter-from-class="translate-x-4 opacity-0"
-        enter-to-class="translate-x-0 opacity-100"
-        leave-active-class="transition duration-200 ease-in"
-        leave-from-class="translate-x-0 opacity-100"
-        leave-to-class="translate-x-4 opacity-0"
-      >
-        <div v-liquid-glass v-for="item in toasts" :key="item.id"
-          class="liquid-glass relative flex items-start gap-2 rounded-lg px-2.5 py-2 pr-7 sm:gap-3 sm:px-4 sm:py-3.5 sm:pr-10">
-          <span v-if="item.loading"
-            class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-ink-dim sm:h-8 sm:w-8">
-            <svg class="h-4 w-4 animate-spin fill-none stroke-current [stroke-width:1.8]" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round" />
-            </svg>
-          </span>
-          <span v-else class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#f56c6c]/15 text-[#f56c6c] sm:h-8 sm:w-8">
-            <svg class="h-4 w-4 fill-none stroke-current [stroke-width:1.8]" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 8v5M12 16.5v.5" />
-              <circle cx="12" cy="12" r="9" />
-            </svg>
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="m-0 text-xs font-medium text-ink sm:text-sm">{{ item.title }}</p>
-            <p class="m-0 mt-0.5 text-[11px] leading-4 text-ink-dim sm:text-xs sm:leading-5">{{ item.message }}</p>
-          </div>
-          <div role="button" tabindex="0"
-            class="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full text-ink-faint transition hover:bg-white/10 hover:text-ink sm:right-2 sm:top-2 sm:h-6 sm:w-6"
-            aria-label="关闭通知"
-            @click="dropToast(item.id)"
-            @keydown.enter.prevent="dropToast(item.id)">
-            <svg class="h-3 w-3 fill-none stroke-current [stroke-width:1.8]" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </div>
-        </div>
-      </TransitionGroup>
-    </div>
-
-    </Teleport>
-
-    <div ref="coverStage" class="cover-stage relative z-10 min-h-0 flex-1 overflow-hidden transition-[transform,opacity] duration-300"
-      :class="sceneVisible ? 'pointer-events-none scale-[0.985] opacity-0' : 'opacity-100'"
-      :inert="sceneVisible">
-      <div ref="coverToolbar" class="home-header-inset pointer-events-none absolute inset-x-0 top-0 z-10">
-      <header v-if="mode === 'playlists'" class="relative z-[35] flex min-h-8 shrink-0 items-center justify-between gap-2 sm:min-h-9 sm:gap-3"
-        :class="{ 'compact-account': isMobile }">
-        <div v-if="!loggedIn" class="guest-brand">
-          <img :src="logoMark" alt="" width="20" height="20" />
-          <span>MODO</span>
-        </div>
-        <div v-else class="flex min-w-0 items-center gap-2">
-          <div v-liquid-glass class="account-profile liquid-glass flex min-w-0 items-center gap-1 rounded-full py-0.5 pl-0.5 pr-1.5 transition sm:gap-2.5 sm:py-1.5 sm:pl-1.5 sm:pr-2.5">
-            <span class="account-avatar grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-full bg-surface-raised sm:h-8 sm:w-8">
-              <img v-if="avatar" :src="avatar" alt="" class="h-full w-full object-cover" />
-              <PlatformIcon v-else :platform="current.id" :mark="current.mark" class="h-full w-full text-[11px] text-ink-faint" />
-            </span>
-            <span class="flex min-w-0 flex-col items-start leading-tight">
-              <span class="account-name w-full max-w-[7em] truncate text-[9px] text-ink sm:max-w-[10em] sm:text-xs">{{ nickname || '已登录' }}</span>
-              <span class="account-vip w-full truncate text-[7px] sm:mt-0.5 sm:text-[10px]" :class="loggedIn && vipType > 0 ? 'text-[var(--accent)]' : 'text-ink-faint'">
-                {{ vipType > 0 ? '黑胶 VIP' : activePlatform === 'qq' ? 'QQ音乐' : activePlatform === 'kugou' ? '酷狗音乐' : '普通用户' }}
-              </span>
-            </span>
-            <button
-              v-if="loggedIn"
-              type="button"
-              class="account-refresh h-5 w-5 shrink-0 place-items-center rounded-full border-0 bg-transparent p-0 text-ink-faint transition hover:bg-white/10 hover:text-ink disabled:opacity-50"
-              :disabled="refreshingLibrary"
-              :aria-label="refreshingLibrary ? '正在刷新同步' : '刷新同步'"
-              title="刷新同步"
-              @click.stop="refreshLibrary"
-              @keydown.enter.stop
-            >
-              <svg class="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.6]"
-                :class="{ 'animate-spin': refreshingLibrary }" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" />
+      <div aria-live="polite"
+        class="fixed right-2.5 top-2.5 z-[80] flex w-[min(242px,calc(100vw-20px))] flex-col gap-1.5 sm:right-4 sm:top-4 sm:w-[330px] sm:gap-2 lg:top-14">
+        <TransitionGroup enter-active-class="transition duration-300 ease-out"
+          enter-from-class="translate-x-4 opacity-0" enter-to-class="translate-x-0 opacity-100"
+          leave-active-class="transition duration-200 ease-in" leave-from-class="translate-x-0 opacity-100"
+          leave-to-class="translate-x-4 opacity-0">
+          <div v-liquid-glass v-for="item in toasts" :key="item.id"
+            class="liquid-glass relative flex items-start gap-2 rounded-lg px-2.5 py-2 pr-7 sm:gap-3 sm:px-4 sm:py-3.5 sm:pr-10">
+            <span v-if="item.loading"
+              class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-ink-dim sm:h-8 sm:w-8">
+              <svg class="h-4 w-4 animate-spin fill-none stroke-current [stroke-width:1.8]" viewBox="0 0 24 24"
+                aria-hidden="true">
+                <path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round" />
               </svg>
-            </button>
-            <div
-              v-if="loggedIn"
-              role="button"
-              tabindex="0"
-              class="grid h-5 w-5 shrink-0 place-items-center rounded-full text-ink-faint transition hover:bg-white/10 hover:text-ink sm:ml-0.5 sm:h-6 sm:w-6"
-              aria-label="退出登录"
-              :aria-disabled="refreshingLibrary"
-              title="退出登录"
-              @click.stop="signOut"
-              @keydown.enter.stop.prevent="signOut"
-            >
-              <svg class="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.6]" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 4H5v16h4M13 8l4 4-4 4M17 12H9" />
+            </span>
+            <span v-else
+              class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#f56c6c]/15 text-[#f56c6c] sm:h-8 sm:w-8">
+              <svg class="h-4 w-4 fill-none stroke-current [stroke-width:1.8]" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 8v5M12 16.5v.5" />
+                <circle cx="12" cy="12" r="9" />
+              </svg>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="m-0 text-xs font-medium text-ink sm:text-sm">{{ item.title }}</p>
+              <p class="m-0 mt-0.5 text-[11px] leading-4 text-ink-dim sm:text-xs sm:leading-5">{{ item.message }}</p>
+            </div>
+            <div role="button" tabindex="0"
+              class="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full text-ink-faint transition hover:bg-white/10 hover:text-ink sm:right-2 sm:top-2 sm:h-6 sm:w-6"
+              aria-label="关闭通知" @click="dropToast(item.id)" @keydown.enter.prevent="dropToast(item.id)">
+              <svg class="h-3 w-3 fill-none stroke-current [stroke-width:1.8]" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
               </svg>
             </div>
           </div>
-        </div>
-
-        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <div v-if="loggedIn" ref="songSearchBox" class="relative" @focusout="onSearchFocusOut">
-          <LiquidGlass as="form" class="account-action liquid-glass flex h-6 min-w-0 items-center overflow-hidden rounded-full transition-[width] duration-200 sm:h-9"
-            :class="songSearchOpen ? 'w-[clamp(92px,34vw,150px)] sm:w-58' : 'w-6 sm:w-9'"
-            role="search" @submit.prevent="findSongs()">
-            <button :type="songSearchOpen ? 'submit' : 'button'" class="grid h-full w-6 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-9"
-              aria-label="搜索" title="搜索" @pointerdown.prevent @click="!songSearchOpen && showSongSearch()">
-              <svg class="h-3.5 w-3.5 fill-none stroke-current sm:h-4 sm:w-4" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4 4" />
-              </svg>
-            </button>
-            <template v-if="songSearchOpen">
-              <input ref="songSearchInput" v-model="songQuery" type="search" enterkeyhint="search" maxlength="60" aria-label="搜索歌曲、歌单、专辑或歌手"
-                placeholder="搜索音乐" class="song-search-input w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-xs text-ink outline-none"
-                @focus="showHotSearch" @keydown.esc.stop.prevent="closeSongSearch" />
-              <button type="button" aria-label="收起搜索" title="收起搜索" class="grid h-full w-6 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-8"
-                @click="closeSongSearch">
-                <svg class="h-3.5 w-3.5 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-              </button>
-            </template>
-          </LiquidGlass>
-          <div v-liquid-glass v-if="songSearchOpen && (songSearchStatus || (!songQuery.trim() && hotSearchOpen) || searchSuggestions.length)"
-            class="liquid-glass absolute inset-x-0 top-full z-20 mt-2 max-h-[min(45dvh,360px)] overflow-y-auto overscroll-contain rounded-xl p-1">
-            <p v-if="songSearchStatus || (!songQuery.trim() && hotStatus)" role="status" class="m-0 px-2 py-1.5 text-xs text-ink-dim">{{ songSearchStatus || hotStatus }}</p>
-            <template v-else>
-              <p v-if="!songQuery.trim()" class="m-0 px-2 py-1 text-[10px] text-ink-faint">热搜</p>
-              <button v-for="term in songQuery.trim() ? searchSuggestions : hotTerms" :key="term" type="button"
-                class="block w-full truncate rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-xs text-ink hover:bg-white/8"
-                :title="term" @pointerdown.prevent @click="songQuery = term; findSongs()">{{ term }}</button>
-            </template>
-          </div>
-          </div>
-          <div class="relative">
-            <button v-liquid-glass type="button"
-              class="account-action liquid-glass flex h-6 items-center gap-1 rounded-full px-1.5 text-ink-dim transition hover:bg-white/10 hover:text-ink sm:h-9 sm:gap-2 sm:px-3 sm:text-xs"
-              :aria-label="'切换平台，当前 ' + current.name" :aria-expanded="menuOpen"
-              @click="closeSongSearch(); menuOpen = !menuOpen">
-              <PlatformIcon :platform="current.id" :mark="current.mark" class="h-4 w-4 rounded-full bg-white/8 text-[9px] text-ink sm:h-5 sm:w-5 sm:text-[10px]" />
-              <span class="hidden sm:inline">{{ current.name }}</span>
-              <svg class="h-3 w-3 fill-none stroke-current [stroke-width:1.6]" viewBox="0 0 12 12">
-                <path d="M3 4.5 6 8l3-3.5" />
-              </svg>
-            </button>
-
-            <div v-if="menuOpen" class="fixed inset-0 z-10" @click="menuOpen = false"></div>
-            <Transition :css="false" @enter="popEnter" @leave="popLeave">
-              <div v-liquid-glass v-if="menuOpen"
-                class="liquid-glass-menu absolute right-0 top-full z-20 mt-2 w-[200px] overflow-hidden rounded-xl p-1">
-                <div v-for="platform in platforms" :key="platform.id" role="button" tabindex="0"
-                  class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition" :class="unavailable(platform)
-                    ? 'cursor-not-allowed text-ink-faint'
-                    : activePlatform === platform.id
-                      ? 'bg-white/8 text-ink'
-                      : 'text-ink-dim hover:bg-white/6 hover:text-ink'
-                    " @click="choosePlatform(platform.id)">
-
-                  <PlatformIcon :platform="platform.id" :mark="platform.mark" class="h-5 w-5 rounded-md bg-white/8 text-[10px]" />
-                  <span class="relative min-w-0 truncate" :class="unavailable(platform) ? 'text-[#f56c6c]' : ''">{{ platform.name }}
-                    <span v-if="unavailable(platform)" aria-hidden="true"
-                      class="pointer-events-none absolute left-0 top-1/2 w-full border-t border-dashed border-[#f56c6c]"></span>
-                  </span>
-                  <svg v-if="unavailable(platform)" class="ml-auto h-3 w-3 flex-none fill-none stroke-[#f56c6c] [stroke-width:2.2]"
-                    viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-                </div>
-              </div>
-            </Transition>
-          </div>
-
-          <RouterLink v-liquid-glass to="/settings"
-            class="account-action account-settings liquid-glass grid h-6 w-6 place-items-center rounded-full text-ink-dim transition hover:bg-white/10 hover:text-ink sm:h-9 sm:w-9"
-            aria-label="设置">
-            <svg class="h-4 w-4 fill-none stroke-current [stroke-width:1.5]" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="3.2" />
-              <path
-                d="M19.4 13.5l1.8 1.3-2 3.4-2.2-1a7 7 0 0 1-1.9 1.1l-.3 2.4h-3.9l-.3-2.4a7 7 0 0 1-1.9-1.1l-2.2 1-2-3.4 1.8-1.3a7 7 0 0 1 0-2.2L3.5 8l2-3.4 2.2 1a7 7 0 0 1 1.9-1.1l.3-2.4h3.9l.3 2.4a7 7 0 0 1 1.9 1.1l2.2-1 2 3.4-1.8 1.3a7 7 0 0 1 0 2.2Z" />
-            </svg>
-          </RouterLink>
-        </div>
-      </header>
-      <header v-else-if="mode === 'search'" class="flex shrink-0 flex-wrap items-center gap-2.5">
-        <span v-if="isMobile" class="h-8 w-8 shrink-0 sm:h-9 sm:w-9" aria-hidden="true"></span>
-        <div class="relative min-w-[9rem] flex-1" @focusout="onSearchPageFocusOut">
-          <LiquidGlass as="form" role="search" class="account-action liquid-glass flex h-8 items-center overflow-hidden rounded-full sm:h-9"
-            @submit.prevent="submitSearchPage()">
-            <button type="submit" class="grid h-full w-8 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-9"
-              aria-label="搜索" title="搜索">
-              <svg class="h-3.5 w-3.5 fill-none stroke-current sm:h-4 sm:w-4" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 4 4" />
-              </svg>
-            </button>
-            <input ref="searchPageInput" v-model="searchPageQuery" type="search" enterkeyhint="search" maxlength="60"
-              :placeholder="searchablePlatform ? '搜索歌曲、歌单、专辑或歌手' : '当前平台暂不支持搜索'"
-              :aria-label="'在当前结果中重新搜索，当前关键词 ' + searchTitle"
-              :disabled="!searchablePlatform"
-              class="song-search-input w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-xs text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50"
-              @focus="searchPageOpen = true" @keydown.esc.stop.prevent="closeSearchPageSuggest" />
-            <button v-if="searchPageQuery" type="button" class="grid h-full w-7 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-8"
-              aria-label="清空关键词" title="清空" @click="clearSearchPage">
-              <svg class="h-3 w-3 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-            </button>
-          </LiquidGlass>
-
-          <div v-liquid-glass v-if="searchPageOpen && (searchPending || searchPageSuggestions.length)"
-            class="liquid-glass absolute inset-x-0 top-full z-20 mt-2 max-h-[min(45dvh,360px)] overflow-y-auto overscroll-contain rounded-xl p-1">
-            <p v-if="searchPending" role="status" class="m-0 px-2 py-1.5 text-xs text-ink-dim">搜索中…</p>
-            <button v-for="term in searchPageSuggestions" :key="'p:' + term" type="button"
-              class="block w-full truncate rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-xs text-ink hover:bg-white/8"
-              :title="term" @pointerdown.prevent @click="searchPageQuery = term; submitSearchPage()">{{ term }}</button>
-          </div>
-        </div>
-
-        <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5" :aria-label="'搜索结果 ' + searchTitle">
-          <button v-liquid-glass v-for="kind in SEARCH_KINDS" :key="kind.id" type="button"
-            class="liquid-glass rounded-full px-2.5 py-1 text-xs"
-            :class="searchKind === kind.id ? 'text-ink' : 'text-ink-faint hover:text-ink'"
-            :aria-pressed="searchKind === kind.id" @click="selectSearchKind(kind.id)">{{ kind.label }}</button>
-        </div>
-      </header>
-      <!-- 这一行原本在返回按钮旁边显示封面、集合名和歌曲数，读起来像重复的标题栏。
-           保留一个等高占位，避免列表上移后钻到返回按钮下面。 -->
-      <header v-else class="collection-heading-spacer" aria-hidden="true"></header>
+        </TransitionGroup>
       </div>
 
-      <Transition name="library-reveal" mode="out-in">
-      <GuestHome v-if="mode === 'playlists' && (!loggedIn || libraryPhase)" :platform="current" :top-inset="coverToolbarHeight"
-        :phase="libraryPhase" @login="openLogin" @retry="loadPlatformLibrary(true)" @switch="switchGuestPlatform" />
-      <section v-else class="absolute inset-0 z-0 flex min-h-0" :data-detail-leaving="detailCardsLeaving || undefined">
-        <Transition :css="false" @enter="(element, done) => animateDetailCards(element, true, done)" @leave="(element, done) => animateDetailCards(element, false, done)">
-          <CoverCanvas ref="coverCanvas" :key="mode === 'search' ? searchKind : mode" :cards="coverCards" :data-cover-view="mode"
-            :top-inset="coverToolbarHeight + 12"
-            :repeat="coverCards[0]?.key !== -1"
-            :tilt="mode === 'songs' ? detailTilt : 0" :paused="sceneVisible || detailCardsEntering"
-            :zoom="coverZoom" @update:zoom="setCoverZoom"
-            :initial-position="mode !== 'songs' ? returnPosition : undefined">
-            <template #default="{ card, index, tabbable, tileKey }">
-              <div v-if="card" class="cover-card" :data-cover-tile="tileKey"
-                :class="{ 'is-current': index === active }">
-                <span class="cover-card-art" aria-hidden="true">
-                    <span v-if="!card.cover || unavailableArtwork.has(card.cover)" class="cover-card-placeholder">♪</span>
-                  <template v-else>
-                    <span v-if="!readyArtwork.has(images[card.cover])" class="cover-card-skeleton"></span>
-                    <img v-if="images[card.cover]" :src="images[card.cover]" alt="" loading="lazy" decoding="async"
-                      draggable="false" :class="{ 'is-ready': readyArtwork.has(images[card.cover]) }"
-                      @load="readyArtwork.add(images[card.cover])" @error="unavailableArtwork.add(card.cover)" />
-                  </template>
+    </Teleport>
+
+    <div class="cover-stage relative z-10 min-h-0 flex-1 overflow-hidden transition-[transform,opacity] duration-300"
+      :class="sceneVisible ? 'pointer-events-none scale-[0.985] opacity-0' : 'opacity-100'" :inert="sceneVisible">
+      <div ref="coverToolbar" class="home-header-inset pointer-events-none absolute inset-x-0 top-0 z-10">
+        <header v-if="mode === 'playlists'"
+          class="relative z-[35] flex min-h-8 shrink-0 items-center justify-between gap-2 sm:min-h-9 sm:gap-3"
+          :class="{ 'compact-account': isMobile }">
+          <div v-if="!loggedIn" class="guest-brand">
+            <img :src="logoMark" alt="" width="20" height="20" />
+            <span>MODO</span>
+          </div>
+          <div v-else class="flex min-w-0 items-center gap-2">
+            <div v-liquid-glass
+              class="account-profile liquid-glass flex min-w-0 items-center gap-1 rounded-full py-0.5 pl-0.5 pr-1.5 transition sm:gap-2.5 sm:py-1.5 sm:pl-1.5 sm:pr-2.5">
+              <span
+                class="account-avatar grid h-[18px] w-[18px] shrink-0 place-items-center overflow-hidden rounded-full bg-surface-raised sm:h-8 sm:w-8">
+                <img v-if="avatar" :src="avatar" alt="" class="h-full w-full object-cover" />
+                <PlatformIcon v-else :platform="current.id" :mark="current.mark"
+                  class="h-full w-full text-[11px] text-ink-faint" />
+              </span>
+              <span class="flex min-w-0 flex-col items-start leading-tight">
+                <span class="account-name w-full max-w-[7em] truncate text-[9px] text-ink sm:max-w-[10em] sm:text-xs">{{
+                  nickname || '已登录' }}</span>
+                <span class="account-vip w-full truncate text-[7px] sm:mt-0.5 sm:text-[10px]"
+                  :class="loggedIn && vipType > 0 ? 'text-[var(--accent)]' : 'text-ink-faint'">
+                  {{ vipType > 0 ? '黑胶 VIP' : activePlatform === 'qq' ? 'QQ音乐' : activePlatform === 'kugou' ? '酷狗音乐' :
+                    '普通用户' }}
                 </span>
-                <span class="cover-card-mask" aria-hidden="true"></span>
-                <button type="button" class="cover-card-open" :tabindex="tabbable ? 0 : -1"
-                  :aria-label="card.name" :aria-current="index === active ? 'true' : undefined"
-                  @click="activateCover(index)">
-                  <span class="cover-card-caption">
-                    <span class="block truncate font-semibold" :title="card.name">{{ card.name }}</span>
-                    <span v-if="card.subtitle" class="mt-1 block truncate text-xs text-white/80"
-                      :title="card.subtitle">{{ card.subtitle }}</span>
-                  </span>
-                </button>
-                <button v-if="card.key !== -1" type="button" class="cover-card-play" :tabindex="tabbable ? 0 : -1"
-                  :aria-label="'播放' + card.name" @click="pick(index, true)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5Z" /></svg>
-                </button>
+              </span>
+              <button v-if="loggedIn" type="button"
+                class="account-refresh h-5 w-5 shrink-0 place-items-center rounded-full border-0 bg-transparent p-0 text-ink-faint transition hover:bg-white/10 hover:text-ink disabled:opacity-50"
+                :disabled="refreshingLibrary" :aria-label="refreshingLibrary ? '正在刷新同步' : '刷新同步'" title="刷新同步"
+                @click.stop="refreshLibrary" @keydown.enter.stop>
+                <svg class="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.6]"
+                  :class="{ 'animate-spin': refreshingLibrary }" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" />
+                </svg>
+              </button>
+              <div v-if="loggedIn" role="button" tabindex="0"
+                class="grid h-5 w-5 shrink-0 place-items-center rounded-full text-ink-faint transition hover:bg-white/10 hover:text-ink sm:ml-0.5 sm:h-6 sm:w-6"
+                aria-label="退出登录" :aria-disabled="refreshingLibrary" title="退出登录" @click.stop="signOut"
+                @keydown.enter.stop.prevent="signOut">
+                <svg class="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.6]" viewBox="0 0 24 24"
+                  aria-hidden="true">
+                  <path d="M9 4H5v16h4M13 8l4 4-4 4M17 12H9" />
+                </svg>
               </div>
-            </template>
-            <template #empty>
-              <p class="m-0 py-6 text-center text-sm text-ink-dim" role="status">
-                {{ searchFailures.includes(searchKind) ? '这类内容暂时搜不到' : '没有匹配结果' }}
-              </p>
-            </template>
-          </CoverCanvas>
-        </Transition>
-      </section>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div v-if="loggedIn" ref="songSearchBox" class="relative" @focusout="onSearchFocusOut">
+              <LiquidGlass as="form"
+                class="account-action liquid-glass flex h-6 min-w-0 items-center overflow-hidden rounded-full transition-[width] duration-200 sm:h-9"
+                :class="songSearchOpen ? 'w-[clamp(92px,34vw,150px)] sm:w-58' : 'w-6 sm:w-9'" role="search"
+                @submit.prevent="findSongs()">
+                <button :type="songSearchOpen ? 'submit' : 'button'"
+                  class="grid h-full w-6 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-9"
+                  aria-label="搜索" title="搜索" @pointerdown.prevent @click="!songSearchOpen && showSongSearch()">
+                  <svg class="h-3.5 w-3.5 fill-none stroke-current sm:h-4 sm:w-4" viewBox="0 0 24 24" stroke-width="1.7"
+                    stroke-linecap="round" aria-hidden="true">
+                    <circle cx="10.5" cy="10.5" r="5.5" />
+                    <path d="m15 15 4 4" />
+                  </svg>
+                </button>
+                <template v-if="songSearchOpen">
+                  <input ref="songSearchInput" v-model="songQuery" type="search" enterkeyhint="search" maxlength="60"
+                    aria-label="搜索歌曲、歌单、专辑或歌手" placeholder="搜索音乐"
+                    class="song-search-input w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-xs text-ink outline-none"
+                    @focus="showHotSearch" @keydown.esc.stop.prevent="closeSongSearch" />
+                  <button type="button" aria-label="收起搜索" title="收起搜索"
+                    class="grid h-full w-6 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-8"
+                    @click="closeSongSearch">
+                    <svg class="h-3.5 w-3.5 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.7"
+                      stroke-linecap="round" aria-hidden="true">
+                      <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                </template>
+              </LiquidGlass>
+              <div v-liquid-glass
+                v-if="songSearchOpen && (songSearchStatus || (!songQuery.trim() && hotSearchOpen) || searchSuggestions.length)"
+                class="liquid-glass absolute inset-x-0 top-full z-20 mt-2 max-h-[min(45dvh,360px)] overflow-y-auto overscroll-contain rounded-xl p-1">
+                <p v-if="songSearchStatus || (!songQuery.trim() && hotStatus)" role="status"
+                  class="m-0 px-2 py-1.5 text-xs text-ink-dim">{{ songSearchStatus || hotStatus }}</p>
+                <template v-else>
+                  <p v-if="!songQuery.trim()" class="m-0 px-2 py-1 text-[10px] text-ink-faint">热搜</p>
+                  <button v-for="term in songQuery.trim() ? searchSuggestions : hotTerms" :key="term" type="button"
+                    class="block w-full truncate rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-xs text-ink hover:bg-white/8"
+                    :title="term" @pointerdown.prevent @click="songQuery = term; findSongs()">{{ term }}</button>
+                </template>
+              </div>
+            </div>
+            <div class="relative">
+              <button v-liquid-glass type="button"
+                class="account-action liquid-glass flex h-6 items-center gap-1 rounded-full px-1.5 text-ink-dim transition hover:bg-white/10 hover:text-ink sm:h-9 sm:gap-2 sm:px-3 sm:text-xs"
+                :aria-label="'切换平台，当前 ' + current.name" :aria-expanded="menuOpen"
+                @click="closeSongSearch(); menuOpen = !menuOpen">
+                <PlatformIcon :platform="current.id" :mark="current.mark"
+                  class="h-4 w-4 rounded-full bg-white/8 text-[9px] text-ink sm:h-5 sm:w-5 sm:text-[10px]" />
+                <span class="hidden sm:inline">{{ current.name }}</span>
+                <svg class="h-3 w-3 fill-none stroke-current [stroke-width:1.6]" viewBox="0 0 12 12">
+                  <path d="M3 4.5 6 8l3-3.5" />
+                </svg>
+              </button>
+
+              <div v-if="menuOpen" class="fixed inset-0 z-10" @click="menuOpen = false"></div>
+              <Transition :css="false" @enter="popEnter" @leave="popLeave">
+                <div v-liquid-glass v-if="menuOpen"
+                  class="liquid-glass-menu absolute right-0 top-full z-20 mt-2 w-[200px] overflow-hidden rounded-xl p-1">
+                  <div v-for="platform in platforms" :key="platform.id" role="button" tabindex="0"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition" :class="unavailable(platform)
+                      ? 'cursor-not-allowed text-ink-faint'
+                      : activePlatform === platform.id
+                        ? 'bg-white/8 text-ink'
+                        : 'text-ink-dim hover:bg-white/6 hover:text-ink'
+                      " @click="choosePlatform(platform.id)">
+
+                    <PlatformIcon :platform="platform.id" :mark="platform.mark"
+                      class="h-5 w-5 rounded-md bg-white/8 text-[10px]" />
+                    <span class="relative min-w-0 truncate" :class="unavailable(platform) ? 'text-[#f56c6c]' : ''">{{
+                      platform.name
+                    }}
+                      <span v-if="unavailable(platform)" aria-hidden="true"
+                        class="pointer-events-none absolute left-0 top-1/2 w-full border-t border-dashed border-[#f56c6c]"></span>
+                    </span>
+                    <svg v-if="unavailable(platform)"
+                      class="ml-auto h-3 w-3 flex-none fill-none stroke-[#f56c6c] [stroke-width:2.2]"
+                      viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                  </div>
+                </div>
+              </Transition>
+            </div>
+
+            <RouterLink v-liquid-glass to="/settings"
+              class="account-action account-settings liquid-glass grid h-6 w-6 place-items-center rounded-full text-ink-dim transition hover:bg-white/10 hover:text-ink sm:h-9 sm:w-9"
+              aria-label="设置">
+              <svg class="h-4 w-4 fill-none stroke-current [stroke-width:1.5]" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="3.2" />
+                <path
+                  d="M19.4 13.5l1.8 1.3-2 3.4-2.2-1a7 7 0 0 1-1.9 1.1l-.3 2.4h-3.9l-.3-2.4a7 7 0 0 1-1.9-1.1l-2.2 1-2-3.4 1.8-1.3a7 7 0 0 1 0-2.2L3.5 8l2-3.4 2.2 1a7 7 0 0 1 1.9-1.1l.3-2.4h3.9l.3 2.4a7 7 0 0 1 1.9 1.1l2.2-1 2 3.4-1.8 1.3a7 7 0 0 1 0 2.2Z" />
+              </svg>
+            </RouterLink>
+          </div>
+        </header>
+        <header v-else-if="mode === 'search'" class="flex shrink-0 flex-wrap items-center gap-2.5">
+          <span v-if="isMobile" class="h-8 w-8 shrink-0 sm:h-9 sm:w-9" aria-hidden="true"></span>
+          <div class="relative min-w-[9rem] flex-1" @focusout="onSearchPageFocusOut">
+            <LiquidGlass as="form" role="search"
+              class="account-action liquid-glass flex h-8 items-center overflow-hidden rounded-full sm:h-9"
+              @submit.prevent="submitSearchPage()">
+              <button type="submit"
+                class="grid h-full w-8 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-9"
+                aria-label="搜索" title="搜索">
+                <svg class="h-3.5 w-3.5 fill-none stroke-current sm:h-4 sm:w-4" viewBox="0 0 24 24" stroke-width="1.7"
+                  stroke-linecap="round" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="5.5" />
+                  <path d="m15 15 4 4" />
+                </svg>
+              </button>
+              <input ref="searchPageInput" v-model="searchPageQuery" type="search" enterkeyhint="search" maxlength="60"
+                :placeholder="searchablePlatform ? '搜索歌曲、歌单、专辑或歌手' : '当前平台暂不支持搜索'"
+                :aria-label="'在当前结果中重新搜索，当前关键词 ' + searchTitle" :disabled="!searchablePlatform"
+                class="song-search-input w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-xs text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed disabled:opacity-50"
+                @focus="searchPageOpen = true" @keydown.esc.stop.prevent="closeSearchPageSuggest" />
+              <button v-if="searchPageQuery" type="button"
+                class="grid h-full w-7 shrink-0 place-items-center border-0 bg-transparent p-0 text-ink-dim hover:text-ink sm:w-8"
+                aria-label="清空关键词" title="清空" @click="clearSearchPage">
+                <svg class="h-3 w-3 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.9"
+                  stroke-linecap="round" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </LiquidGlass>
+
+            <div v-liquid-glass v-if="searchPageOpen && (searchPending || searchPageSuggestions.length)"
+              class="liquid-glass absolute inset-x-0 top-full z-20 mt-2 max-h-[min(45dvh,360px)] overflow-y-auto overscroll-contain rounded-xl p-1">
+              <p v-if="searchPending" role="status" class="m-0 px-2 py-1.5 text-xs text-ink-dim">搜索中…</p>
+              <button v-for="term in searchPageSuggestions" :key="'p:' + term" type="button"
+                class="block w-full truncate rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-xs text-ink hover:bg-white/8"
+                :title="term" @pointerdown.prevent @click="searchPageQuery = term; submitSearchPage()">{{ term
+                }}</button>
+            </div>
+          </div>
+
+          <div class="flex w-full min-w-0 flex-wrap items-center gap-1.5" :aria-label="'搜索结果 ' + searchTitle">
+            <button v-liquid-glass v-for="kind in SEARCH_KINDS" :key="kind.id" type="button"
+              class="liquid-glass rounded-full px-2.5 py-1 text-xs"
+              :class="searchKind === kind.id ? 'text-ink' : 'text-ink-faint hover:text-ink'"
+              :aria-pressed="searchKind === kind.id" @click="selectSearchKind(kind.id)">{{ kind.label }}</button>
+          </div>
+        </header>
+        <!-- 这一行原本在返回按钮旁边显示封面、集合名和歌曲数，读起来像重复的标题栏。
+           保留一个等高占位，避免列表上移后钻到返回按钮下面。 -->
+        <header v-else class="collection-heading-spacer" aria-hidden="true"></header>
+      </div>
+
+      <GuestHome v-if="mode === 'playlists' && (!loggedIn || libraryPhase)" :platform="current"
+        :top-inset="coverToolbarHeight" :phase="libraryPhase" @login="openLogin" @retry="loadPlatformLibrary(true)"
+        @switch="switchGuestPlatform" />
+      <Transition v-else :name="coverTransitionName">
+        <section :key="mode === 'search' ? 'search-' + searchKind : mode" class="absolute inset-0 z-0 flex min-h-0"
+          :data-detail-leaving="detailCardsLeaving || undefined">
+        <CoverCanvas ref="coverCanvas" :key="mode === 'search' ? searchKind : mode" :cards="coverCards"
+          :data-cover-view="mode" :top-inset="coverToolbarHeight + 12" :repeat="coverCards[0]?.key !== -1"
+          :active-index="mode === 'songs' && active >= 0 ? active : undefined" :active-cell="activeCell ?? undefined"
+          :tilt="mode === 'songs' ? detailTilt : 0" :paused="sceneVisible || detailCardsEntering" :zoom="coverZoom"
+          @update:zoom="setCoverZoom" :initial-position="mode !== 'songs' ? returnPosition : undefined">
+          <template #default="{ card, index, tabbable, tileKey, hero }">
+            <div v-if="card" class="cover-card" :data-cover-tile="tileKey"
+              :class="{ 'is-current': index === active, 'is-hero-card': hero }">
+              <span class="cover-card-art" aria-hidden="true">
+                <span v-if="!card.cover || unavailableArtwork.has(card.cover)" class="cover-card-placeholder">♪</span>
+                <template v-else>
+                  <span v-if="!readyArtwork.has(images[card.cover])" class="cover-card-skeleton"></span>
+                  <img v-if="images[card.cover]" :src="images[card.cover]" alt="" loading="lazy" decoding="async"
+                    draggable="false" :class="{ 'is-ready': readyArtwork.has(images[card.cover]) }"
+                    @load="markArtworkReady($event, images[card.cover])" @error="unavailableArtwork.add(card.cover)" />
+                </template>
+                <span v-if="hero && sweepOlder" :key="sweepKey" class="cover-sweep" aria-hidden="true">
+                  <img :src="sweepOlder" alt="" />
+                  <span class="cover-sweep-glow"></span>
+                </span>
+              </span>
+              <span class="cover-card-mask" aria-hidden="true"></span>
+              <button type="button" class="cover-card-open" :tabindex="tabbable ? 0 : -1" :aria-label="card.name"
+                :aria-current="index === active ? 'true' : undefined" @click="activateCover(index, tileKey)"
+                @dblclick="mode === 'songs' && pick(index, true)">
+                <span class="cover-card-caption">
+                  <span class="block truncate font-semibold" :title="card.name">{{ card.name }}</span>
+                  <span v-if="card.subtitle" class="mt-1 block truncate text-white/80" :title="card.subtitle">{{
+                    card.subtitle }}</span>
+                </span>
+              </button>
+            </div>
+          </template>
+          <template #empty>
+            <p class="m-0 py-6 text-center text-sm text-ink-dim" role="status">
+              {{ searchFailures.includes(searchKind) ? '这类内容暂时搜不到' : '没有匹配结果' }}
+            </p>
+          </template>
+        </CoverCanvas>
+        </section>
       </Transition>
 
     </div>
 
     <Teleport to="#global-player" defer>
-      <div v-if="nowPlaying || (loggedIn && router.currentRoute.value.path === '/')" class="pointer-events-none absolute inset-0"
-        @pointerenter="onControlPointerEnter" @pointerleave="onControlPointerLeave"
-        @pointerdown="onControlPress" @keydown="revealControls">
-    <PlayerBar
-      v-model:playback-rate="playbackRate"
-      :playback-rates="playbackRates"
-      v-model:volume="volume"
-      v-model:fadein="fadeIn"
-      v-model:fadeout="fadeOut"
-      :hidden="panelHidden"
-      :immersive="immersive"
-      :show-lyrics="sceneVisible"
-      :show-lyric-styles="sceneVisible && sceneTheme === 'backlight' && !videoTheme"
-      :show-orbit-anchors="sceneVisible && sceneTheme === 'christmas' && !videoTheme"
-      :playing="playing"
-      :progress="progress"
-      :current-time="currentTime"
-      :duration="audioDuration"
-      :climax="climaxStart"
-      :title="nowPlaying?.name ?? '未在播放'"
-      :artist="nowPlaying?.artist ?? ''"
-      :cover="images[nowPlaying?.cover ?? ''] ?? ''"
-      :quality-name="currentQuality.name"
-      :quality-id="quality"
-      :qualities="qualities"
-      :play-mode="playMode"
-      :liked="currentLiked"
-      :can-like="canLikeCurrent"
-      :playlists="editablePlaylists"
-      @toggle-like="toggleLike"
-      @save-to-playlist="saveToPlaylist"
-      :analyser="analyserNode"
-      :accent-colors="themeStops"
-      @toggle="toggle"
-      @seek="seekRatio"
-      @move="move"
-      @cycle-mode="cycleMode"
-      @select-quality="chooseQuality"
-      @open-lyrics="openLyrics"
-      @toggle-immersive="toggleImmersive"
-      @open-queue="closeSongSearch(); queueOpen = true"
-      @open-lyric-styles="lyricStylesOpen = true"
-      @open-orbit-anchors="orbitAnchorsOpen = true"
-    />
+      <div v-if="nowPlaying || (loggedIn && router.currentRoute.value.path === '/')"
+        class="pointer-events-none absolute inset-0" @pointerenter="onControlPointerEnter"
+        @pointerleave="onControlPointerLeave" @pointerdown="onControlPress" @keydown="revealControls">
+        <PlayerBar v-model:playback-rate="playbackRate" :playback-rates="playbackRates" v-model:volume="volume"
+          v-model:fadein="fadeIn" v-model:fadeout="fadeOut" :hidden="panelHidden" :immersive="immersive"
+          :show-lyrics="sceneVisible" :show-lyric-styles="sceneVisible && sceneTheme === 'backlight' && !videoTheme"
+          :show-orbit-anchors="sceneVisible && sceneTheme === 'christmas' && !videoTheme" :playing="playing"
+          :progress="progress" :current-time="currentTime" :duration="audioDuration" :climax="climaxStart"
+          :title="nowPlaying?.name ?? '未在播放'" :artist="nowPlaying?.artist ?? ''"
+          :cover="images[nowPlaying?.cover ?? ''] ?? ''" :quality-name="currentQuality.name" :quality-id="quality"
+          :qualities="qualities" :play-mode="playMode" :liked="currentLiked" :can-like="canLikeCurrent"
+          :playlists="editablePlaylists" @toggle-like="toggleLike" @save-to-playlist="saveToPlaylist"
+          :analyser="analyserNode" :accent-colors="themeStops" @toggle="toggle" @seek="seekRatio" @move="move"
+          @cycle-mode="cycleMode" @select-quality="chooseQuality" @open-lyrics="openLyrics"
+          @toggle-immersive="toggleImmersive" @open-queue="closeSongSearch(); queueOpen = true"
+          @open-lyric-styles="lyricStylesOpen = true" @open-orbit-anchors="orbitAnchorsOpen = true" />
       </div>
     </Teleport>
 
-    <div v-if="sceneVisible || mode !== 'playlists'" class="scene-toolbar home-header-inset pointer-events-none absolute inset-x-0 top-0 z-[25] flex justify-between"
+    <div v-if="sceneVisible || mode !== 'playlists'"
+      class="scene-toolbar home-header-inset pointer-events-none absolute inset-x-0 top-0 z-[25] flex justify-between"
       :class="{ 'scene-toolbar-hidden': sceneVisible && panelHidden }" :inert="sceneVisible && panelHidden"
-      @pointerenter="sceneVisible && onControlPointerEnter($event)" @pointerleave="sceneVisible && onControlPointerLeave($event)"
+      @pointerenter="sceneVisible && onControlPointerEnter($event)"
+      @pointerleave="sceneVisible && onControlPointerLeave($event)"
       @pointerdown="sceneVisible && onControlPress($event)" @keydown="sceneVisible && revealControls()">
-      <button v-liquid-glass type="button" class="pointer-events-auto liquid-glass grid h-8 w-8 place-items-center rounded-full text-ink-dim hover:text-ink sm:h-9 sm:w-9"
+      <button v-liquid-glass type="button"
+        class="pointer-events-auto liquid-glass grid h-8 w-8 place-items-center rounded-full text-ink-dim hover:text-ink sm:h-9 sm:w-9"
         aria-label="返回" title="返回" @click="backToPlaylists">
-        <svg class="h-4 w-4 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6-6 6 6 6M4 12h16" /></svg>
+        <svg class="h-4 w-4 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="m10 6-6 6 6 6M4 12h16" />
+        </svg>
       </button>
-      <button v-liquid-glass v-if="sceneVisible" type="button" class="pointer-events-auto liquid-glass grid h-8 w-8 place-items-center rounded-full" aria-label="场景设置" title="场景设置" @click="sceneSettingsOpen = true">
-        <svg class="h-4 w-4 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 8h8m4 0h4M4 16h4m4 0h8" /><circle cx="14" cy="8" r="2" /><circle cx="10" cy="16" r="2" /></svg>
+      <button v-liquid-glass v-if="sceneVisible" type="button"
+        class="pointer-events-auto liquid-glass grid h-8 w-8 place-items-center rounded-full" aria-label="场景设置"
+        title="场景设置" @click="sceneSettingsOpen = true">
+        <svg class="h-4 w-4 fill-none stroke-current" viewBox="0 0 24 24" stroke-width="1.7" stroke-linecap="round"
+          aria-hidden="true">
+          <path d="M4 8h8m4 0h4M4 16h4m4 0h8" />
+          <circle cx="14" cy="8" r="2" />
+          <circle cx="10" cy="16" r="2" />
+        </svg>
       </button>
     </div>
-    <LyricThemeDrawer v-if="sceneVisible" :open="sceneSettingsOpen" :show-background-loading="showBackgroundLoading" @background-error="showToast('自定义背景', $event)" @close="sceneSettingsOpen = false" />
-    <LyricThemeDrawer v-if="sceneVisible && sceneTheme === 'backlight'" :open="lyricStylesOpen" lyric-styles @close="lyricStylesOpen = false" />
-  <LyricThemeDrawer v-if="sceneVisible && sceneTheme === 'christmas'" :open="orbitAnchorsOpen" orbit-anchors @close="orbitAnchorsOpen = false" />
+    <LyricThemeDrawer v-if="sceneVisible" :open="sceneSettingsOpen" :show-background-loading="showBackgroundLoading"
+      @background-error="showToast('自定义背景', $event)" @close="sceneSettingsOpen = false" />
+    <LyricThemeDrawer v-if="sceneVisible && sceneTheme === 'backlight'" :open="lyricStylesOpen" lyric-styles
+      @close="lyricStylesOpen = false" />
+    <LyricThemeDrawer v-if="sceneVisible && sceneTheme === 'christmas'" :open="orbitAnchorsOpen" orbit-anchors
+      @close="orbitAnchorsOpen = false" />
 
     <SideDrawer :open="queueOpen" title="播放列表" side="left" @close="queueOpen = false">
       <p v-if="!playbackQueue.length" class="text-xs text-ink-dim">播放列表为空。</p>
-      <PlaybackTrackList :tracks="playbackQueue" :identify="trackKey" :current-key="nowPlaying ? trackKey(nowPlaying) : undefined"
+      <PlaybackTrackList :tracks="playbackQueue" :identify="trackKey"
+        :current-key="nowPlaying ? trackKey(nowPlaying) : undefined"
         @select="chooseQueuedSong($event, playbackQueue)" />
     </SideDrawer>
 
-    <LyricsEasterEggTheme v-if="videoTheme" :playing="playing"
-      :playback-rate="playbackRate" :fullscreen="sceneVisible" />
-    <div
-      v-else
+    <LyricsEasterEggTheme v-if="videoTheme" :playing="playing" :playback-rate="playbackRate"
+      :fullscreen="sceneVisible" />
+    <div v-else
       class="fixed inset-0 flex flex-col items-center justify-center overflow-hidden rounded-[var(--window-radius)] bg-surface-base"
       :class="sceneVisible ? 'z-20' : 'pointer-events-none z-0'"
       :data-lyric-glow="lyricGlowColor ? (lyricGlow.perCharacter ? 'characters' : 'line') : undefined"
       :data-custom-lyric-background="activeBackgroundMedia ? '' : undefined"
-      :style="{ '--lyric-glow-color': lyricGlowColor }"
-      :aria-hidden="!sceneVisible">
+      :style="{ '--lyric-glow-color': lyricGlowColor }" :aria-hidden="!sceneVisible">
       <LyricSceneBackdrop v-if="sceneBackground" :source="sceneBackground" :effect="sceneBackgroundEffect"
         @ready="backgroundMedia = $event" @failed="showToast('背景无法显示', '请尝试其他图片或视频格式。')" />
 
-      <Transition name="theme-fade" mode="out-in">
-        <component
-          :is="lyricsThemeComponent"
-          :key="sceneTheme"
-          :background-only="!sceneVisible"
-          :lines="sceneLines"
-          :active="sceneVisible ? activeLine : 0"
-          :lyric-style="sceneTheme === 'backlight' ? flowLyricStyle : undefined"
+      <Transition name="theme-fade">
+        <component :is="lyricsThemeComponent" :key="sceneTheme" :background-only="!sceneVisible" :lines="sceneLines"
+          :active="sceneVisible ? activeLine : 0" :lyric-style="sceneTheme === 'backlight' ? flowLyricStyle : undefined"
           :cover="images[nowPlaying?.cover || selectedCover] ?? ''"
-          :glow-color="['rail', 'christmas', 'geometry', 'nightmarket', 'sword-lake'].includes(sceneTheme) ? lyricGlowColor : undefined"
-          :glow-per-character="['rail', 'christmas', 'geometry', 'nightmarket', 'sword-lake'].includes(sceneTheme) ? lyricGlow.perCharacter : undefined"
+          :glow-color="['rail', 'christmas', 'geometry', 'nightmarket', 'sword-lake', 'star-vortex'].includes(sceneTheme) ? lyricGlowColor : undefined"
+          :glow-per-character="['rail', 'christmas', 'geometry', 'nightmarket', 'sword-lake', 'star-vortex'].includes(sceneTheme) ? lyricGlow.perCharacter : undefined"
           :custom-background="['christmas', 'geometry', 'starfield', 'sword-lake'].includes(sceneTheme) ? Boolean(activeBackgroundMedia) : undefined"
           :background-media="sceneTheme === 'nightmarket' ? activeBackgroundMedia : undefined"
-          :title="nowPlaying?.name ?? ''"
-          :artist="nowPlaying?.artist ?? ''"
-          :analyser="analyserNode"
-          :playing="playing"
+          :title="nowPlaying?.name ?? ''" :artist="nowPlaying?.artist ?? ''" :analyser="analyserNode" :playing="playing"
           :track-duration="['christmas', 'retro-future', 'code-rain', 'sword-lake', 'arc-weld', 'blob', 'contour', 'snow-writing'].includes(sceneTheme) ? audioDuration : undefined"
           :orbit-anchor="sceneTheme === 'christmas' ? orbitAnchor : undefined"
           :time="(sceneTheme === 'arc-weld' || sceneTheme === 'blob') ? (sceneVisible ? currentTime : undefined)
-            : ['christmas', 'book', 'retro-future', 'code-rain', 'sword-lake', 'contour', 'wisteria', 'snow-writing'].includes(sceneTheme) ? currentTime
-            : sceneTheme === 'rail' ? Math.floor(currentTime)
-            : ['ripple', 'flight', 'backlight', 'nightmarket', 'starfield'].includes(sceneTheme) ? Math.floor(currentTime * 20) / 20 : undefined"
-        />
+            : ['christmas', 'book', 'retro-future', 'code-rain', 'sword-lake', 'contour', 'wisteria', 'snow-writing', 'star-vortex'].includes(sceneTheme) ? currentTime
+              : sceneTheme === 'rail' ? Math.floor(currentTime)
+                : ['ripple', 'flight', 'backlight', 'nightmarket', 'starfield'].includes(sceneTheme) ? Math.floor(currentTime * 20) / 20 : undefined" @seek="seekTo" />
       </Transition>
     </div>
 
@@ -3066,12 +2952,36 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.library-reveal-enter-active { transition: opacity 250ms ease-out; }
-.library-reveal-leave-active { transition: opacity 130ms ease-in; }
-.library-reveal-enter-from, .library-reveal-leave-to { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .library-reveal-enter-active, .library-reveal-leave-active { transition: none; }
+.library-reveal-in {
+  animation: library-reveal-in 250ms ease-out;
 }
+/* 歌单 → 歌曲：歌单平面向上（向镜头）推出去，后面的歌曲页渐显；返回时相反。 */
+.cover-forward-enter-active, .cover-forward-leave-active,
+.cover-back-enter-active, .cover-back-leave-active {
+  transition: transform 620ms cubic-bezier(.22, 1, .36, 1), opacity 620ms ease;
+}
+.cover-forward-leave-active, .cover-back-leave-active { z-index: 2; }
+.cover-forward-leave-to { opacity: 0; transform: perspective(1100px) translateZ(170px); }
+.cover-forward-enter-from { opacity: 0; transform: perspective(1100px) translateZ(-190px); }
+.cover-back-leave-to { opacity: 0; transform: perspective(1100px) translateZ(-170px); }
+.cover-back-enter-from { opacity: 0; transform: perspective(1100px) translateZ(190px); }
+
+@keyframes library-reveal-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-reveal-in {
+    animation: none;
+  }
+}
+
 .guest-brand {
   display: flex;
   align-items: center;
@@ -3080,24 +2990,41 @@ onBeforeUnmount(() => {
   font-weight: 650;
   letter-spacing: .12em;
 }
-.guest-brand img { object-fit: contain; }
 
-.cover-stage header > * { pointer-events: auto; }
+.guest-brand img {
+  object-fit: contain;
+}
+
+.cover-stage header>* {
+  pointer-events: auto;
+}
+
 [data-detail-leaving='true'] :deep([data-cover-view]:not([data-cover-view='songs'])) {
   visibility: hidden;
 }
+
 .cover-card {
-  position: relative;
+  position: absolute;
+  inset: 0;
   box-sizing: border-box;
-  width: 100%;
-  aspect-ratio: 1;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 10px;
   background: rgb(255 255 255 / 6%);
 }
-.cover-card:hover, .cover-card.is-current { border-color: rgb(255 255 255 / 46%); }
+
+.cover-card:hover,
+.cover-card.is-current {
+  border-color: rgb(255 255 255 / 46%);
+}
+
+/* 选中的那张由 CoverCanvas 撑成大正方形，这里只补光和描边。 */
+[data-cover-view='songs'] .cover-card.is-current {
+  border-color: rgb(255 255 255 / 62%);
+  box-shadow: 0 18px 46px rgb(0 0 0 / 55%);
+}
+
 .cover-card-art {
   position: absolute;
   inset: 0;
@@ -3105,11 +3032,80 @@ onBeforeUnmount(() => {
   place-items: center;
   background: radial-gradient(circle at 31% 20%, #263348, #131b28 72%);
 }
+
 .cover-card-art img {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-  opacity: 0; transition: opacity 230ms ease-out;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 230ms ease-out;
 }
-.cover-card-art img.is-ready { opacity: 1; }
+
+.cover-card-art img.is-ready {
+  opacity: 1;
+}
+
+/* 图就绪后用 CSS 收起骨架屏：节点不删，Vue patch 才不会踩空。 */
+.cover-card-art:has(img.is-ready) .cover-card-skeleton {
+  display: none;
+}
+
+/* 换封面：斜向高光从左扫到右；高光扫过的地方是新封面，右边还是旧封面。 */
+.cover-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cover-sweep img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: cover-sweep-clip 560ms cubic-bezier(.4, 0, .2, 1) forwards;
+}
+
+.cover-sweep-glow {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: 0;
+  width: 26%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 58%) 45%, transparent);
+  animation: cover-sweep-glow 560ms cubic-bezier(.4, 0, .2, 1) forwards;
+}
+
+@keyframes cover-sweep-clip {
+  from {
+    clip-path: polygon(-30% 0, 100% 0, 100% 100%, -46% 100%);
+  }
+
+  to {
+    clip-path: polygon(130% 0, 100% 0, 100% 100%, 114% 100%);
+  }
+}
+
+@keyframes cover-sweep-glow {
+  from {
+    transform: skewX(-8deg) translateX(-150%);
+  }
+
+  to {
+    transform: skewX(-8deg) translateX(540%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .cover-sweep img,
+  .cover-sweep-glow {
+    animation: none;
+  }
+}
+
 .cover-card :deep(.cover-transition-face) {
   position: absolute;
   inset: 0;
@@ -3120,6 +3116,7 @@ onBeforeUnmount(() => {
   object-fit: cover;
   pointer-events: none;
 }
+
 .cover-card-skeleton {
   position: absolute;
   inset: 0;
@@ -3128,6 +3125,7 @@ onBeforeUnmount(() => {
   place-items: center;
   background: radial-gradient(circle at 31% 20%, #263348, #131b28 72%);
 }
+
 .cover-card-skeleton::after {
   width: 43%;
   aspect-ratio: 1;
@@ -3137,43 +3135,50 @@ onBeforeUnmount(() => {
   content: '';
   animation: cover-skeleton-pulse 2s ease-in-out infinite alternate;
 }
+
 @keyframes cover-skeleton-pulse {
-  from { opacity: .38; }
-  to { opacity: .9; }
+  from {
+    opacity: .38;
+  }
+
+  to {
+    opacity: .9;
+  }
 }
+
 .collection-heading-spacer {
   min-height: 2rem;
 }
+
 @media (min-width: 640px) {
   .collection-heading-spacer {
     min-height: 2.25rem;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .cover-card-art img { transition: none; }
-  .cover-card-skeleton::after { animation: none; }
+  .cover-card-art img {
+    transition: none;
+  }
+
+  .cover-card-skeleton::after {
+    animation: none;
+  }
 }
-.cover-card-placeholder { color: #a9c3e2; font-size: 25px; }
+
+.cover-card-placeholder {
+  color: #a9c3e2;
+  font-size: 25px;
+}
+
 .cover-card-mask {
   position: absolute;
   inset: 0;
   background: linear-gradient(to top, rgb(0 0 0 / 88%), rgb(0 0 0 / 28%) 50%, transparent 78%);
   pointer-events: none;
 }
-.cover-card-mask, .cover-card-caption, .cover-card-play {
-  opacity: 0;
-  transition: opacity 160ms ease;
-}
-.cover-card-play { visibility: hidden; }
-.cover-card:has(:focus-visible) :is(.cover-card-mask, .cover-card-caption, .cover-card-play) { opacity: 1; }
-.cover-card:has(:focus-visible) .cover-card-play { visibility: visible; }
-@media (hover: hover) {
-  .cover-card:hover :is(.cover-card-mask, .cover-card-caption, .cover-card-play) { opacity: 1; }
-  .cover-card:hover .cover-card-play { visibility: visible; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cover-card-mask, .cover-card-caption, .cover-card-play { transition: none; }
-}
+
+
 .cover-card-open {
   position: absolute;
   inset: 0;
@@ -3188,59 +3193,142 @@ onBeforeUnmount(() => {
   font: inherit;
   cursor: pointer;
 }
-.cover-card-open:has(+ .cover-card-play) { padding-right: 46px; }
-.cover-card-open:focus-visible { outline-offset: -3px; }
-.cover-card-caption { display: block; width: 100%; min-width: 0; font-size: 13px; }
-.cover-card-play {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 35%);
-  border-radius: 50%;
-  padding: 0;
-  background: rgb(0 0 0 / 48%);
-  color: white;
-  cursor: pointer;
+
+
+.cover-card-open:focus-visible {
+  outline-offset: -3px;
 }
-.cover-card-play:hover { background: rgb(255 255 255 / 24%); }
-.cover-card-play svg { width: 17px; height: 17px; fill: currentColor; }
+
+.cover-card-caption {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: 15px;
+}
+
+/* 副标题原来是 text-xs(12px)，跟着标题一起提一档。 */
+.cover-card-caption .text-xs {
+  font-size: 13px;
+}
+
+/* 大砖（选中的那张）的标题跟着封面一起放大，别拿小卡的 15px 顶在 3×3 的封面上。 */
+.cover-card.is-hero-card .cover-card-open {
+  padding: 18px 20px;
+}
+
+.cover-card.is-hero-card .cover-card-caption {
+  font-size: 30px;
+}
+
+.cover-card.is-hero-card .cover-card-caption .text-xs {
+  font-size: 20px;
+}
+
+
+
 /* Desktop draws a 50px transparent TitleBar over the page; every header row
    (account line, back button, search box, collection spacer) must sit below it.
    --home-titlebar-space is 0 on mobile, so this is a no-op there. */
-.home-header-inset { padding-inline: 16px; padding-top: 12px; border-top: var(--home-titlebar-space, 0px) solid transparent; }
-.compact-account { gap: 6px; }
-.compact-account .account-profile { gap: 4px; padding: 2px 6px 2px 3px; }
-.compact-account .account-avatar { width: 18px; height: 18px; }
-.compact-account .account-name { font-size: 9px; }
-.compact-account .account-vip { margin-top: 0; font-size: 7px; }
-.compact-account .account-action { height: 24px; }
-.compact-account .account-settings { width: 24px; }
-.account-refresh { display: none; }
-.compact-account .account-refresh { display: grid; }
-@media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .account-refresh { display: grid; }
+.home-header-inset {
+  padding-inline: 16px;
+  padding-top: 12px;
+  border-top: var(--home-titlebar-space, 0px) solid transparent;
 }
+
+.compact-account {
+  gap: 6px;
+}
+
+.compact-account .account-profile {
+  gap: 4px;
+  padding: 2px 6px 2px 3px;
+}
+
+.compact-account .account-avatar {
+  width: 18px;
+  height: 18px;
+}
+
+.compact-account .account-name {
+  font-size: 9px;
+}
+
+.compact-account .account-vip {
+  margin-top: 0;
+  font-size: 7px;
+}
+
+.compact-account .account-action {
+  height: 24px;
+}
+
+.compact-account .account-settings {
+  width: 24px;
+}
+
+.account-refresh {
+  display: none;
+}
+
+.compact-account .account-refresh {
+  display: grid;
+}
+
+@media (max-width: 767px),
+(hover: none) and (pointer: coarse) {
+  .account-refresh {
+    display: grid;
+  }
+}
+
 @media (min-width: 640px) {
-  .home-header-inset { padding-top: 16px; }
+  .home-header-inset {
+    padding-top: 16px;
+  }
 }
-.scene-toolbar { transition: opacity 200ms ease, transform 260ms ease; }
-.scene-toolbar-hidden { opacity: 0; transform: translateY(-12px); }
+
+.scene-toolbar {
+  transition: opacity 200ms ease, transform 260ms ease;
+}
+
+.scene-toolbar-hidden {
+  opacity: 0;
+  transform: translateY(-12px);
+}
+
 /* 空间模式切换的渐隐渐显（out-in：先淡出，再淡入） */
-.theme-fade-leave-active { transition: opacity 220ms ease-in; }
-.theme-fade-enter-active { transition: opacity 340ms ease-out; }
+.theme-fade-leave-active {
+  transition: opacity 220ms ease-in;
+}
+
+.theme-fade-enter-active {
+  transition: opacity 340ms ease-out;
+}
+
 .theme-fade-enter-from,
-.theme-fade-leave-to { opacity: 0; }
+.theme-fade-leave-to {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .scene-toolbar { transition: none; }
+  .scene-toolbar {
+    transition: none;
+  }
+
   .theme-fade-leave-active,
-  .theme-fade-enter-active { transition: none; }
+  .theme-fade-enter-active {
+    transition: none;
+  }
 }
+
 @media (min-width: 1024px) {
-  .home-header-inset { padding-inline: 32px; padding-top: 24px; }
+  .home-header-inset {
+    padding-inline: 32px;
+    padding-top: 24px;
+  }
 }
-.song-search-input::-webkit-search-cancel-button { appearance: none; }
+
+.song-search-input::-webkit-search-cancel-button {
+  appearance: none;
+}
 </style>

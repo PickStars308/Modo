@@ -52,7 +52,7 @@ const sparks = Array.from({ length: isMobile ? 8 : 26 }, (_, index) => {
       <g transform="translate(0 900) scale(1 -1)">
         <g class="welded-strokes">
           <path v-for="(outline, index) in glyph.strokes" :key="index" :d="outline"
-            v-memo="[outline, index >= stroke.index]" class="welded-stroke" :class="{ 'is-pending': index >= stroke.index }" />
+            class="welded-stroke" :class="{ 'is-pending': index >= stroke.index }" />
         </g>
         <template v-if="stroke.path && stroke.drawnLength > 0">
           <clipPath v-if="!glyph.centerline" :id="clip"><path :d="glyph.strokes[stroke.index]" /></clipPath>

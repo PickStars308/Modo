@@ -133,8 +133,7 @@ impl QqState {
     }
 
     async fn exchange(&self, check_sig: &str) -> Result<(i64, String), String> {
-        // 用本机真实 WebView UA 发起登录；尚未上报时才回退到内置 UA。
-        let ua = crate::machine::user_agent(UA);
+                let ua = crate::machine::user_agent(UA);
         let response = self
             .client
             .get(check_sig)

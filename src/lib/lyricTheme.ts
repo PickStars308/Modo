@@ -27,6 +27,7 @@ export const LYRIC_THEMES: LyricThemeItem[] = [
   { id: 'contour', name: '异色靶心' },
   { id: 'wisteria', name: '紫藤长廊' },
   { id: 'snow-writing', name: '雪落成文' },
+  { id: 'star-vortex', name: '星涡' },
 ];
 
 const KEY = 'modo.lyrictheme';
@@ -164,8 +165,7 @@ export function loadCustomBackground(): Promise<void> {
       try {
         previous = JSON.parse(localStorage.getItem('modo.customBackgroundEnabled') ?? '{}') ?? {};
       } catch {
-        // Legacy settings are optional.
-      }
+              }
       const themes = [...new Set([lyricTheme.value, ...LYRIC_THEMES.map(theme => theme.id)])];
       for (const theme of themes) {
         const source = await readBackground(theme);
@@ -200,7 +200,7 @@ interface LyricGlow {
 }
 
 const GLOW_KEY = 'modo.lyricGlow';
-const GLOW_DEFAULT_ON = ['ripple', 'flight', 'rail', 'backlight', 'nightmarket', 'christmas', 'starfield', 'sword-lake'];
+const GLOW_DEFAULT_ON = ['ripple', 'flight', 'rail', 'backlight', 'nightmarket', 'christmas', 'starfield', 'sword-lake', 'star-vortex'];
 function loadGlowSettings(): Record<string, Partial<LyricGlow>> {
   try {
     return JSON.parse(localStorage.getItem(GLOW_KEY) ?? '{}') ?? {};
@@ -220,7 +220,7 @@ export function getLyricGlow(theme: string, style = flowLyricStyle.value): Lyric
   return {
     enabled: GLOW_DEFAULT_ON.includes(theme) && (theme !== 'backlight' || style !== 'clock'),
     mode: 'cover',
-    color: theme === 'rail' ? '#ff9055' : '#b9d2ff',
+    color: theme === 'rail' ? '#ff9055' : theme === 'star-vortex' ? '#ffe2a0' : '#b9d2ff',
     perCharacter: theme === 'starfield' || theme === 'christmas' || (theme === 'backlight' && style === 'flow'),
     ...(theme === 'rail' ? legacyRail : undefined),
     ...glowSettings.value[theme],
@@ -246,7 +246,6 @@ export function setLyricTheme(id: string): void {
   localStorage.setItem(KEY, id);
 }
 
-/// 环绕模式的锚点：歌词绕着场景里的哪个实体转（不含「屏幕中心」）。
 export const ORBIT_ANCHORS = [
   { id: 'tree', name: '圣诞树' },
   { id: 'beam', name: '竖向光柱' },

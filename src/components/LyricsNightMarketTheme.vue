@@ -45,7 +45,6 @@ function measureWidth(ctx: CanvasRenderingContext2D, text: string): number {
   return width;
 }
 let writingLight: { x: number; y: number; radius: number; strength: number } | undefined;
-// The line that just ended stays on the glass while water runs over it.
 let retiredLetters: HTMLCanvasElement | undefined;
 let retiredAt = 0;
 let currentActive = -1;
@@ -60,9 +59,7 @@ const glassFonts = [
 ];
 
 watch(() => [props.active, props.backgroundOnly, currentLine.value?.text], () => {
-  // Freeze the writing that is on the glass right now, so water can cover it instead of
-  // the glyphs blinking out when the next line starts.
-  if (!props.backgroundOnly && lyricMask && lyricMask.width && props.active !== currentActive) {
+      if (!props.backgroundOnly && lyricMask && lyricMask.width && props.active !== currentActive) {
     if (!retiredLetters) retiredLetters = document.createElement('canvas');
     if (retiredLetters.width !== lyricMask.width || retiredLetters.height !== lyricMask.height) {
       retiredLetters.width = lyricMask.width;
@@ -99,8 +96,7 @@ function waterCover(ctx: CanvasRenderingContext2D, w: number, h: number, progres
     sheet.addColorStop(1, '#ffffff00');
     ctx.fillStyle = sheet;
     ctx.fillRect(x, start, width, length);
-    // Each run keeps a bead of water at its head.
-    ctx.beginPath();
+        ctx.beginPath();
     ctx.ellipse(x + width * .5, start + length, width * .42, width * .3, 0, 0, Math.PI * 2);
     ctx.fill();
   }
@@ -126,8 +122,6 @@ function wrapRows(characters: string[], perRow: number): string[][] {
   return rows.length ? rows : [['♪']];
 }
 
-// The lettering removes condensation, revealing the moving street beneath it.
-// Randomly partitioned rectangles guarantee disjoint text bounds.
 function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void {
   if (props.backgroundOnly || !currentLine.value || !windowScene || !lyricMask || !clearLetters) return;
   const w = windowScene.width, h = windowScene.height;
@@ -151,9 +145,7 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
     const tokens = text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[^\s]/gu) || [text];
     const chunks: { text: string; vertical: boolean }[] = [];
     let offset = 0;
-    // A few glyphs per phrase, the way a hand writes on a fogged pane: horizontal groups of
-    // three or four, vertical ones of two or three. No phrase is ever a single glyph.
-    while (offset < tokens.length) {
+            while (offset < tokens.length) {
       const index = chunks.length;
       const remaining = tokens.length - offset;
       if (remaining === 1) {
@@ -197,19 +189,16 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
       const family = glassFonts[(Math.floor(random(props.active + 9) * glassFonts.length) + index) % glassFonts.length];
       const weight = index % 2 ? 600 : 700;
       const characters = Array.from(chunk);
-      // A phrase sits on one line; a vertical fragment stacks one glyph per row.
-      const rows = wrapRows(characters, vertical ? 1 : characters.length);
+            const rows = wrapRows(characters, vertical ? 1 : characters.length);
       const rowCount = rows.length;
-      // Stacked glyphs sit closer than lines of running text, which buys the column height.
-      const lineHeight = vertical ? 1.06 : 1.2;
+            const lineHeight = vertical ? 1.06 : 1.2;
       let size = h * (.3 + random(seed + 3) * .04);
       const longestRow = () => rows.reduce((best, row) => Math.max(best, measureWidth(mask, row.join(''))), 0);
       mask.font = `${weight} ${size}px ${family}`;
       size *= Math.min(1,
         region.width * .92 / Math.max(1, longestRow()),
         region.height * .88 / (rowCount * size * lineHeight));
-      // How large the whole line reads, then the step that keeps neighbouring groups apart.
-      size *= .7 * [1, .86, .74][Math.floor(random(seed + 4) * 3)];
+            size *= .7 * [1, .86, .74][Math.floor(random(seed + 4) * 3)];
       mask.font = `${weight} ${size}px ${family}`;
       const textWidth = Math.max(longestRow(), size);
       const textHeight = rowCount * size * lineHeight;
@@ -242,8 +231,7 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
           if (!written) return;
           mask.save();
           if (written < 1) {
-            // Continuous brush sweeps approximate finger writing, not font stroke order.
-            const bands = 6;
+                        const bands = 6;
             const travel = written * bands;
             mask.beginPath();
             for (let band = 0; band < bands; band++) {
@@ -258,8 +246,7 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
           mask.restore();
         });
       });
-      // Water keeps running after the writing finishes, leaving uneven long trails.
-      const finishedAt = ((Math.max(fragmentStart, characterOffset - 1)) * step + entrance) * 1000;
+            const finishedAt = ((Math.max(fragmentStart, characterOffset - 1)) * step + entrance) * 1000;
       if (index % 2 === 0 && (reducedMotion.matches || age >= finishedAt)) {
         const bottom = rowCount * size * lineHeight;
         const flow = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (age - finishedAt) / 3200));
@@ -285,9 +272,7 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
   letters.clearRect(0, 0, w, h);
   letters.globalCompositeOperation = 'source-over';
   letters.drawImage(windowScene, 0, 0);
-  // Keep the moving street visible inside the strokes, but limit bright details
-  // so the glyph silhouette remains readable against the condensation.
-  letters.fillStyle = '#050810a6';
+      letters.fillStyle = '#050810a6';
   letters.fillRect(0, 0, w, h);
   letters.globalCompositeOperation = 'destination-in';
   const covering = retiredLetters && !reducedMotion.matches
@@ -316,8 +301,7 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
   }
   letters.globalCompositeOperation = 'source-over';
   if (writingLight && !reducedMotion.matches) drawWritingLight(ctx, viewWidth, writingLight);
-  // Light falls on the surrounding mist; the cleared lettering stays dark.
-  ctx.save();
+    ctx.save();
   if (props.glowColor && (props.glowPerCharacter || reducedMotion.matches || age >= writeDuration)) {
     ctx.shadowColor = props.glowColor;
     ctx.shadowBlur = 14;
@@ -328,8 +312,7 @@ function drawGlassLyrics(ctx: CanvasRenderingContext2D, viewWidth: number): void
 
 function drawWritingLight(ctx: CanvasRenderingContext2D, _viewWidth: number,
   target: { x: number; y: number; radius: number; strength: number }): void {
-  // A distant window moves with the skyline; the beam widens toward the wet glass.
-  const sourceX = ((700 - elapsed * 12) % cityWidth + cityWidth) % cityWidth;
+    const sourceX = ((700 - elapsed * 12) % cityWidth + cityWidth) % cityWidth;
   const sourceY = 285;
   const angle = Math.atan2(target.y - sourceY, target.x - sourceX);
   const nx = -Math.sin(angle) * target.radius;
@@ -518,8 +501,7 @@ function createMarket(): HTMLCanvasElement {
     ctx.lineTo(x - 12, roof + 77);
     ctx.fill();
     glow(ctx, x + width * .5, roof + 57, 98, color, .16);
-    // Wet asphalt reflects the shop lights in broken, narrowing streaks.
-    for (let streak = 0; streak < 45; streak++) {
+        for (let streak = 0; streak < 45; streak++) {
       const seed = index * 117 + streak;
       const y = 653 + random(seed + 16) * 226;
       const spread = 18 + (y - 653) * .25;
@@ -591,16 +573,13 @@ function drawRivulets(ctx: CanvasRenderingContext2D, viewWidth: number): void {
   const count = Math.min(rivulets.length, Math.max(12, Math.round(viewWidth / 55)));
   for (const stream of rivulets.slice(0, count)) {
     const cycle = sceneHeight + stream.length + 120;
-    // The complete tail leaves the screen before this stream restarts above it.
-    const travel = elapsed * stream.speed + Math.sin(elapsed * .65 + stream.phase * 8) * 9;
+        const travel = elapsed * stream.speed + Math.sin(elapsed * .65 + stream.phase * 8) * 9;
     const distance = stream.phase * cycle + travel;
     const cycleIndex = Math.floor(distance / cycle);
     const head = distance % cycle - 35;
     const tail = head - stream.length;
     const r = stream.width;
-    // The path is anchored to the glass. Only its wet head and tail advance,
-    // so bends stay in place instead of wobbling randomly between frames.
-    const steps = Math.ceil(stream.length / 7);
+            const steps = Math.ceil(stream.length / 7);
     const points = Array.from({ length: steps + 1 }, (_, i) => {
       const y = tail + stream.length * i / steps;
       return { x: rivuletX(stream, y, viewWidth, cycleIndex), y, radius: r * Math.min(1, i / steps * 5) };
@@ -616,8 +595,7 @@ function drawRivulets(ctx: CanvasRenderingContext2D, viewWidth: number): void {
   }
   ctx.save();
   ctx.clip(paths);
-  // Clear channels in the condensation reveal the sharp street behind the glass.
-  if (windowScene) ctx.drawImage(windowScene, 0, 0, viewWidth, sceneHeight);
+    if (windowScene) ctx.drawImage(windowScene, 0, 0, viewWidth, sceneHeight);
   ctx.fillStyle = '#070d184d';
   ctx.fillRect(0, 0, viewWidth, sceneHeight);
   ctx.restore();
@@ -680,8 +658,7 @@ function draw(now: number): void {
   ctx.filter = 'blur(1.1px)';
   tileLayer(ctx, market, Math.max(0, elapsed) * 58, viewWidth);
   ctx.restore();
-  // Nearest poles pass much faster than the buildings beyond the road.
-  const poleGap = 760;
+    const poleGap = 760;
   const travel = Math.max(0, elapsed) * 135;
   for (let x = -(travel % poleGap); x < viewWidth + poleGap; x += poleGap) {
     const lampX = x + 172, lampY = 251;
@@ -704,8 +681,7 @@ function draw(now: number): void {
   const sampling = drawCondensation(ctx, element, viewWidth);
   drawRivulets(ctx, viewWidth);
   drawGlassLyrics(ctx, viewWidth);
-  // A faint bus interior reflection stays fixed on the glass as the street moves.
-  ctx.save();
+    ctx.save();
   ctx.rotate(-.035);
   const reflection = ctx.createLinearGradient(0, 28, 0, 95);
   reflection.addColorStop(0, '#ffffff00');

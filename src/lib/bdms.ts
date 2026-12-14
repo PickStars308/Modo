@@ -97,8 +97,7 @@ async function boot(): Promise<SigningFrame | null> {
   for (const source of CORE_SOURCES) core.push(await inject(target, source));
   const local = core.every(Boolean);
   if (local && typeof scope.bdms !== 'undefined' && typeof scope._SdkGlueInit === 'function') {
-    // 本地文件齐全，bdms 已就位，glue 的 isLoaded() 会直接放行，不会再去 CDN 取
-  } else {
+      } else {
     let remote = false;
     for (const source of GLUE_SOURCES) {
       if (await inject(target, source)) {
