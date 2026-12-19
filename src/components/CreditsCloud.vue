@@ -44,7 +44,6 @@ type Item = {
 };
 type Projected = { item: Item; x: number; y: number; k: number; depth: number };
 
-const host = ref<HTMLDivElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
 
 const FONT_STACK = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif';
@@ -63,12 +62,18 @@ let yaw = -0.2;
 let pitch = 0.06;
 let yawVelocity = 0;
 let pitchVelocity = 0;
-let zoom = 1;
+// 缩放走 CSS transform：整张画布绕中心等比放大，不改透视相机距离，也不重绘。
+const zoom = ref(1);
 /** 场景在 z 轴上的半厚度，用来做远近浓淡。 */
 let depthSpan = 60;
 
 let dragging = false;
 let pointerId: number | null = null;
+/** 当前按住的所有指针：单指拖动旋转，双指捏合缩放（手机没有滚轮）。 */
+const pointers = new Map<number, { x: number; y: number }>();
+let pinchStart = 0;
+let pinchZoom = 1;
+let pinching = false;
 let lastX = 0;
 let lastY = 0;
 let travel = 0;
@@ -151,12 +156,14 @@ function sampleAnchors(): {
   for (let i = 0; i < 34; i += 1) {
     const mid = (low + high) / 2;
     paint.font = `900 ${mid}px ${HEADLINE_FONT}`;
-    if (paint.measureText(props.headline).width <= width * 0.9) low = mid;
+    // 留出 3D 旋转 + 透视放大的余量：取满 0.9 时，转到侧面或靠近镜头的那几个词
+    // 会被画布边缘切掉（手机上特别明显）。
+    if (paint.measureText(props.headline).width <= width * 0.8) low = mid;
     else high = mid;
   }
 
   const size = Math.max(8, Math.floor(low));
-    const stretchY = Math.min(1.45, Math.max(1, (height * 0.86) / (size * 0.74)));
+    const stretchY = Math.min(1.45, Math.max(1, (height * 0.78) / (size * 0.74)));
 
   paint.save();
   paint.translate(0, height / 2);
@@ -341,13 +348,12 @@ function buildScene(): void {
 }
 
 function resize(): void {
-  const element = host.value;
   const surface = canvas.value;
-  if (!element || !surface) return;
+  if (!surface) return;
 
-  const rect = element.getBoundingClientRect();
-  const nextW = Math.max(2, Math.round(rect.width));
-  const nextH = Math.max(2, Math.round(rect.height));
+  // 画布是固定定位、铺满设置面板的底层；量它自己的布局尺寸（clientWidth 不受 transform 缩放影响）
+  const nextW = Math.max(2, Math.round(surface.clientWidth));
+  const nextH = Math.max(2, Math.round(surface.clientHeight));
   if (nextW === cssW && nextH === cssH && items.length > 0) return;
 
   cssW = nextW;
@@ -368,7 +374,8 @@ function project(item: Item, cosY: number, sinY: number, cosP: number, sinP: num
   const y1 = item.y * cosP - z1 * sinP;
   const z2 = item.y * sinP + z1 * cosP;
 
-  const distance = (Math.min(cssW, cssH) * 1.9) / zoom;
+  // 相机距离固定；缩放交给画布的 CSS transform，所有词才是同一比例放大
+  const distance = Math.min(cssW, cssH) * 1.9;
   const focal = distance;
   const zc = z2 + distance;
   if (zc < 40) return null;
@@ -458,8 +465,9 @@ function findAt(clientX: number, clientY: number): Item | null {
   if (!surface) return null;
 
   const rect = surface.getBoundingClientRect();
-  const x = clientX - rect.left;
-  const y = clientY - rect.top;
+  // 画布被 transform 放大后 rect 也跟着变大，换算回投影坐标系再命中测试
+  const x = (clientX - rect.left) * (cssW / (rect.width || cssW));
+  const y = (clientY - rect.top) * (cssH / (rect.height || cssH));
 
   let best: Item | null = null;
   let bestDepth = -Infinity;
@@ -482,26 +490,55 @@ function findAt(clientX: number, clientY: number): Item | null {
 
 function onPointerDown(event: PointerEvent): void {
   if (event.pointerType === "mouse" && event.button !== 0) return;
-  if (pointerId !== null) return;
 
-  pointerId = event.pointerId;
-  dragging = true;
-  travel = 0;
-  lastX = event.clientX;
-  lastY = event.clientY;
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  try {
+    canvas.value?.setPointerCapture(event.pointerId);
+  } catch {
+    // 合成事件或指针已结束时没有活动指针，捕获失败也不影响后续逻辑
+  }
   lastActive = performance.now();
-  yawVelocity = 0;
-  pitchVelocity = 0;
 
-  canvas.value?.setPointerCapture(event.pointerId);
+  if (pointers.size === 1) {
+    pointerId = event.pointerId;
+    dragging = true;
+    travel = 0;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    yawVelocity = 0;
+    pitchVelocity = 0;
+    return;
+  }
+
+  if (pointers.size === 2) {
+    // 第二根手指落下：停止旋转，改为捏合缩放；这一次抬手不能算点击
+    dragging = false;
+    pinching = true;
+    travel = 999;
+    pointerId = null;
+    pinchStart = pinchDistance();
+    pinchZoom = zoom.value;
+  }
 }
 
 function onPointerMove(event: PointerEvent): void {
-  if (event.pointerId !== pointerId || !dragging) {
+  const tracked = pointers.get(event.pointerId);
+  if (!tracked) {
     const hovered = findAt(event.clientX, event.clientY);
     if (canvas.value) canvas.value.style.cursor = hovered ? "pointer" : "grab";
     return;
   }
+
+  tracked.x = event.clientX;
+  tracked.y = event.clientY;
+
+  if (pointers.size >= 2) {
+    zoom.value = Math.min(2.4, Math.max(0.62, (pinchZoom * pinchDistance()) / pinchStart));
+    lastActive = performance.now();
+    return;
+  }
+
+  if (event.pointerId !== pointerId || !dragging) return;
 
   const dx = event.clientX - lastX;
   const dy = event.clientY - lastY;
@@ -520,52 +557,115 @@ function onPointerMove(event: PointerEvent): void {
   if (canvas.value) canvas.value.style.cursor = "grabbing";
 }
 
+/** 画布压在内容下面，事件先落到内容上——所以在最近的 .settings-panel 上统一接管手势，
+    按钮/输入框这类控件上的按下不拦截。 */
+let gestureRoot: HTMLElement | null = null;
+
+function onGestureDown(event: PointerEvent): void {
+  const target = event.target as Element | null;
+  if (target && target !== canvas.value &&
+      target.closest('button, a, input, select, textarea, [role="button"], [role="tab"], [contenteditable="true"]')) {
+    return;
+  }
+  onPointerDown(event);
+}
+
+/** 双指间距（px），至少返回 1 防止除零。 */
+function pinchDistance(): number {
+  const [a, b] = [...pointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+}
+
+function releaseCapture(event: PointerEvent): void {
+  const element = canvas.value;
+  if (element?.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+}
+
 function finish(event: PointerEvent): void {
-  if (event.pointerId !== pointerId) return;
+  if (!pointers.has(event.pointerId)) return;
 
   const element = canvas.value;
+  const tap = pointers.size === 1 && !pinching && travel < 8;
+  pointers.delete(event.pointerId);
+  releaseCapture(event);
+
+  if (pointers.size === 1) {
+    // 捏合结束还剩一根手指：让它接着拖，但别把这一次当成点击
+    const [id, point] = [...pointers.entries()][0];
+    pointerId = id;
+    lastX = point.x;
+    lastY = point.y;
+    dragging = true;
+    travel = 999;
+    pinching = false;
+    return;
+  }
+
+  if (pointers.size === 0) {
+    pointerId = null;
+    dragging = false;
+    pinching = false;
+    lastActive = performance.now();
+
+    if (tap) {
+      yawVelocity = 0;
+      pitchVelocity = 0;
+
+      const hitWord = findAt(event.clientX, event.clientY)?.word;
+      if (hitWord?.url) emit("open", hitWord.url);
+    }
+
+    if (element) element.style.cursor = "grab";
+  }
+}
+
+function onPointerCancel(event: PointerEvent): void {
+  if (!pointers.has(event.pointerId)) return;
+
+  const element = canvas.value;
+  pointers.delete(event.pointerId);
+  releaseCapture(event);
+  if (pointers.size < 2) pinching = false;
+
+  if (pointers.size === 1) {
+    const [id, point] = [...pointers.entries()][0];
+    pointerId = id;
+    lastX = point.x;
+    lastY = point.y;
+    dragging = true;
+    travel = 999;
+    return;
+  }
+
   pointerId = null;
   dragging = false;
-
-  if (element?.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
-  lastActive = performance.now();
-
-  if (travel < 8) {
-    yawVelocity = 0;
-    pitchVelocity = 0;
-
-    const hitWord = findAt(event.clientX, event.clientY)?.word;
-    if (hitWord?.url) emit("open", hitWord.url);
-  }
+  pinching = false;
+  yawVelocity = 0;
+  pitchVelocity = 0;
 
   if (element) element.style.cursor = "grab";
 }
 
-function onPointerCancel(event: PointerEvent): void {
-  if (event.pointerId !== pointerId) return;
-
-  const element = canvas.value;
-  pointerId = null;
-  dragging = false;
-  yawVelocity = 0;
-  pitchVelocity = 0;
-
-  if (element?.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
-}
-
 function onWheel(event: WheelEvent): void {
   event.preventDefault();
-  zoom = Math.min(2.4, Math.max(0.62, zoom * (event.deltaY > 0 ? 0.92 : 1.08)));
+  zoom.value = Math.min(2.4, Math.max(0.62, zoom.value * (event.deltaY > 0 ? 0.92 : 1.08)));
   lastActive = performance.now();
 }
 
 onMounted(() => {
   reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const element = host.value;
-  if (element) {
+  const surface = canvas.value;
+  if (surface) {
     resizeObserver = new ResizeObserver(() => resize());
-    resizeObserver.observe(element);
+    resizeObserver.observe(surface);
+
+    gestureRoot = (surface.closest('main') as HTMLElement | null) ?? surface;
+    gestureRoot.addEventListener('pointerdown', onGestureDown);
+    gestureRoot.addEventListener('pointermove', onPointerMove);
+    gestureRoot.addEventListener('pointerup', finish);
+    gestureRoot.addEventListener('pointercancel', onPointerCancel);
+    gestureRoot.addEventListener('lostpointercapture', onPointerCancel);
   }
 
   resize();
@@ -573,6 +673,13 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  pointers.clear();
+  gestureRoot?.removeEventListener('pointerdown', onGestureDown);
+  gestureRoot?.removeEventListener('pointermove', onPointerMove);
+  gestureRoot?.removeEventListener('pointerup', finish);
+  gestureRoot?.removeEventListener('pointercancel', onPointerCancel);
+  gestureRoot?.removeEventListener('lostpointercapture', onPointerCancel);
+  gestureRoot = null;
   resizeObserver?.disconnect();
   resizeObserver = null;
   cancelAnimationFrame(frame);
@@ -582,18 +689,31 @@ onBeforeUnmount(() => {
 });
 </script>
 
+<style scoped>
+/* 画布不再挤在页面里的那个小盒子里：fixed 铺满 SettingsView 的 main（右侧内容区），
+   z-index 压到内容下面。main 上的 transform 让它成为 fixed 的包含块，所以：
+   - 只覆盖右侧内容区，左侧侧边栏不受影响；
+   - 由 main 的 overflow 裁住，不会盖到别的页面/面板之外。 */
+.credits-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+</style>
+
 <template>
-  <div ref="host" class="relative h-[240px] w-full overflow-hidden sm:h-[320px]">
+  <!-- 高度跟视口走：横屏手机宽度会命中 sm: 断点，但屏高只有 360px 左右，
+       定死 320px 会把整个面板挤满。竖屏手机仍是 240px，桌面仍封顶 320px。 -->
+  <div class="relative h-[min(240px,32vh)] w-full sm:h-[min(320px,44vh)]">
     <canvas
       ref="canvas"
-      class="block h-full w-full cursor-grab touch-none select-none"
+      class="credits-canvas cursor-grab touch-none select-none origin-center will-change-transform"
+      :style="{ transform: `scale(${zoom})` }"
       role="img"
       :aria-label="`${headline} 立体词云，可拖动旋转`"
-      @pointerdown="onPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="finish"
-      @pointercancel="onPointerCancel"
-      @lostpointercapture="onPointerCancel"
       @wheel="onWheel"
     />
   </div>

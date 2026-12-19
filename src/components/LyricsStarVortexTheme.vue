@@ -74,6 +74,9 @@ let height = 0;
 let viewWidth = 0;
 let viewHeight = 0;
 let ratio = 1;
+// 歌词是细笔触 + 小字，背景的像素预算在手机上会把 ratio 压到 1，字就发虚。
+// 歌词层单独按设备像素比渲染（最多 x3），背景仍走 themePixelRatio 的预算。
+let lyricRatio = 1;
 let horizon = 0;
 /** 手机/缩略图的降档系数：笔触数量按它缩，画布像素走统一预算。 */
 let density = 1;
@@ -679,14 +682,21 @@ function resize(): void {
 
   // 歌词画布按视口尺寸重设（很便宜，内容每帧都会重画）。
   if (lyricElement) {
-    const lyricWidth = Math.max(1, Math.round(viewWidth * ratio));
-    const lyricHeight = Math.max(1, Math.round(viewHeight * ratio));
+    const nextLyricRatio = props.preview
+      ? Math.min(window.devicePixelRatio || 1, 1.5)
+      : Math.min(window.devicePixelRatio || 1, 3);
+    if (nextLyricRatio !== lyricRatio) {
+      lyricRatio = nextLyricRatio;
+      spriteCache.clear();   // 精灵是按 lyricRatio 画的
+    }
+    const lyricWidth = Math.max(1, Math.round(viewWidth * lyricRatio));
+    const lyricHeight = Math.max(1, Math.round(viewHeight * lyricRatio));
     if (lyricElement.width !== lyricWidth || lyricElement.height !== lyricHeight) {
       lyricElement.width = lyricWidth;
       lyricElement.height = lyricHeight;
     }
     lyricCtx = lyricElement.getContext('2d');
-    lyricCtx?.setTransform(ratio, 0, 0, ratio, 0, 0);
+    lyricCtx?.setTransform(lyricRatio, 0, 0, lyricRatio, 0, 0);
   }
 }
 
@@ -905,11 +915,11 @@ function buildLyricSprite(text: string, size: number, warm: boolean): LyricSprit
   const cssWidth = Math.ceil(total) + pad * 2;
   const cssHeight = Math.ceil(size * 1.32) + pad * 2;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(cssWidth * ratio));
-  canvas.height = Math.max(1, Math.round(cssHeight * ratio));
+  canvas.width = Math.max(1, Math.round(cssWidth * lyricRatio));
+  canvas.height = Math.max(1, Math.round(cssHeight * lyricRatio));
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.setTransform(lyricRatio, 0, 0, lyricRatio, 0, 0);
   // 上亮下深：同一块字里也有光从上往下落的层次
   const palette = warm
     ? ['#fff8e2', '#ffeec2', '#ffdf9b', '#f4c96f', '#dda650']
@@ -939,7 +949,7 @@ function buildLyricSprite(text: string, size: number, warm: boolean): LyricSprit
   mask.height = canvas.height;
   const maskCtx = mask.getContext('2d');
   if (!maskCtx) return null;
-  maskCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  maskCtx.setTransform(lyricRatio, 0, 0, lyricRatio, 0, 0);
   maskCtx.font = font;
   maskCtx.textBaseline = 'middle';
   maskCtx.textAlign = 'left';
@@ -948,9 +958,17 @@ function buildLyricSprite(text: string, size: number, warm: boolean): LyricSprit
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'destination-in';
   ctx.drawImage(mask, 0, 0, cssWidth, cssHeight);
-  // 很淡的实心字身：笔触之间不至于漏成断笔，读起来仍是"发光的字"
+  // 实心字身：笔触之间不留断笔。小屏/手机上笔画更细、背景更花，字身要更实才看得清。
+  // 注意：ctx 之前只给 maskCtx 设过 font/baseline/align，这里必须重新设，
+  // 否则 fillText 会用默认 10px、alphabetic 基线画到错的位置，字身等于没画。
   ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = warm ? 'rgba(255, 238, 196, 0.16)' : 'rgba(240, 247, 255, 0.14)';
+  ctx.font = font;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const dense = isMobile || viewWidth < 720;
+  ctx.fillStyle = warm
+    ? `rgba(255, 240, 205, ${dense ? 0.86 : 0.62})`
+    : `rgba(234, 244, 255, ${dense ? 0.82 : 0.55})`;
   for (let i = 0; i < widths.length; i += 1) ctx.fillText(glyphs[i], pad + offsets[i], centreY);
   return { canvas, width: cssWidth, height: cssHeight, pad, glyphWidths: widths, glyphOffsets: offsets };
 }
@@ -966,7 +984,7 @@ function lyricSprites(text: string, size: number): { unlit: LyricSprite | null; 
 }
 
 function lyricFontSize(): number {
-  return Math.max(20, Math.min(60, Math.min(viewWidth, viewHeight) * 0.078));
+  return Math.max(22, Math.min(64, Math.min(viewWidth, viewHeight) * 0.088));
 }
 
 /** 画一句歌词：按它在 3D 里的 z 投影，离镜头越近越大；只有当前句逐字亮起。 */
@@ -979,7 +997,7 @@ function drawLyricLine(
   const line = displayLines.value[item.index];
   if (!line?.text) return;
   // 一行太长就只缩这一行，别撑出屏幕
-  const room = Math.max(80, viewWidth * 0.74);
+  const room = Math.max(80, viewWidth * 0.82);
   let size = baseSize;
   const { total } = glyphLayout(line.text, size);
   if (total > room) size = Math.max(14, Math.floor(size * room / total));
@@ -1030,7 +1048,7 @@ function drawLyricLine(
     }
     ctx.drawImage(
       litSprite.canvas,
-      x0 * ratio, 0, gw * ratio, unlit.height * ratio,
+      x0 * lyricRatio, 0, gw * lyricRatio, unlit.height * lyricRatio,
       sx - w / 2 + x0 * item.scale, sy - h / 2, gw * item.scale, h,
     );
     ctx.restore();

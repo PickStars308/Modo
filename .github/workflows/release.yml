@@ -147,10 +147,129 @@ jobs:
           if-no-files-found: error
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
 
+  # ---------------------------------------------------------------- Linux 端
+  linux:
+    name: Build (Linux)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Tauri 2 的 Linux 依赖（webkit2gtk-4.1 + appindicator + rsvg），rpm 是打 .rpm 用的
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # tauri.conf.json 的默认 targets 是 nsis（Windows 专用），Linux 上显式指定包格式。
+      # 预发布版本号里的 "-" 会被 RPM / AppImage 的打包器拒绝（tauri CLI 2.12 起强制校验），
+      # 所以预发布只出 deb；正式版（版本号没有 "-"）才出 deb + rpm + AppImage。
+      - name: Build Linux packages
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$version" == *-* ]]; then
+            echo "预发布版本（$version）：只构建 deb（rpm / AppImage 不接受 '-'）"
+            pnpm tauri build --bundles deb
+          else
+            pnpm tauri build --bundles deb,rpm,appimage
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage
+
+  # ---------------------------------------------------------------- iOS 端
+  ios:
+    name: Build (iOS)
+    runs-on: macos-latest
+    env:
+      # 证书与描述文件都有才签名，否则退化为未签名构建
+      HAS_IOS_SIGNING: ${{ secrets.IOS_CERTIFICATE != '' && secrets.IOS_MOBILE_PROVISION != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ios
+
+      # 生成的 Xcode 工程（src-tauri/gen/apple）不入库，每次由 CLI 重建
+      - name: Init iOS project
+        env:
+          CI: true
+        run: pnpm tauri ios init
+
+      # 配了 IOS_CERTIFICATE / IOS_CERTIFICATE_PASSWORD / IOS_MOBILE_PROVISION 就签名，
+      # 否则出未签名包（不能直接装真机，需要自己用证书重签 / 侧载）。
+      # 版本号同样是预发布后缀问题，iOS 构建用去掉后缀的版本。
+      - name: Build signed iOS app
+        if: env.HAS_IOS_SIGNING == 'true'
+        env:
+          CI: true
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          pnpm tauri ios build --target aarch64 --export-method "${{ secrets.IOS_EXPORT_METHOD || 'ad-hoc' }}" \
+            --config "{\"version\":\"${version%%-*}\"}"
+
+      - name: Build unsigned iOS app
+        if: env.HAS_IOS_SIGNING != 'true'
+        env:
+          CI: true
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          pnpm tauri ios build --no-sign --target aarch64 --config "{\"version\":\"${version%%-*}\"}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-app
+          if-no-files-found: error
+          path: |
+            src-tauri/gen/apple/build/**/*.ipa
+
   # ---------------------------------------------------------------- 汇总发布
   publish:
     name: Publish release
-    needs: [windows, android]
+    needs: [windows, android, linux, ios]
     # 手动触发（分支）时只构建验证，不发版
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -192,6 +311,11 @@ jobs:
             [[ "$name" == *debug* ]] && suffix="-debug"
             cp "$f" "release-flat/MODO-${version}-${abi}${suffix}.apk"
           done < <(find release-files -type f -name '*.apk' -print0)
+
+          # Linux 安装包（.deb / .rpm / .AppImage）和 iOS 的未签名 .ipa
+          while IFS= read -r -d '' f; do
+            cp "$f" "release-flat/$(basename "$f")"
+          done < <(find release-files -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.ipa' \) -print0)
 
           echo "--- 将发布的产物 ---"
           ls -l release-flat

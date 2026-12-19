@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "modo"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "aes",
  "aes-gcm",

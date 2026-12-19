@@ -117,6 +117,7 @@ const CREDITS: { name: string; zh: string; en: string; url: string }[] = [
   { name: '幸せ.', zh: '', en: '', url: '' },
   { name: '进化路上的贞老师', zh: '', en: '', url: '' },
   { name: '循环', zh: '', en: '', url: '' },
+    { name: '白糖', zh: '', en: '', url: '' },
 ];
 
 function openCredit(url: string): void {
@@ -300,7 +301,7 @@ onBeforeUnmount(() => {
       </div>
     </aside>
 
-    <main class="min-w-0 overflow-auto">
+    <main class="cloud-host relative min-w-0 overflow-auto [transform:translateZ(0)]">
       <div
         class="mx-auto max-w-[850px] p-[clamp(18px,4vw,44px)] group-[.settings-compact]:p-3 [&>section+section]:mt-3 [&>section+section]:border-t [&>section+section]:border-white/8 [&>section+section]:pt-3">
         <header class="mb-5 flex items-center justify-between gap-3 group-[.settings-compact]:mb-2.5 max-[640px]:mb-3">

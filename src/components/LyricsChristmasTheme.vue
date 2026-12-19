@@ -92,10 +92,14 @@ let started: number | undefined;
 watch(() => props.orbitAnchor, () => {
   started = undefined;
 });
-watch(() => props.backgroundOnly, () => {
+watch(() => props.backgroundOnly, (background) => {
   started = undefined;
-  cancelAnimationFrame(frame);
-  frame = 0;
+  // 之前只停不启：歌词页关一次再打开（backgroundOnly true → false），
+  // 循环停掉后没人再把它拉起来，画面就冻在最后一帧了。
+  if (background) stopAnimation();
+  else startAnimation();
+  // 减少动态时循环不跑，但背景/前景切换后的那一帧静态画面也要重画
+  if (motion.matches) { cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); }
 });
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
@@ -604,7 +608,7 @@ const tick = (now: number) => {
   const { clientWidth: w, clientHeight: h } = element;
   const ratio = themePixelRatio(w, h, isMobile);
   const still = motion.matches || props.backgroundOnly;
-  const view = [w, h, ratio, still, props.customBackground, motion.matches ? [lyric.value?.text, orbit.value?.progress] : ''].join('/');
+  const view = [w, h, ratio, still, props.backgroundOnly, props.customBackground, motion.matches ? [lyric.value?.text, orbit.value?.progress] : ''].join('/');
   if (w && h && (view !== lastView || !still)) {
     const width = Math.round(w * ratio), height = Math.round(h * ratio);
     if (element.width !== width || element.height !== height) { element.width = width; element.height = height; }
